@@ -272,7 +272,7 @@ class AIBrain:
         endpoint = urlunsplit(
             (base.scheme, base.netloc, f"{path}/search", "", "")
         )
-        timeout = aiohttp.ClientTimeout(total=35)
+        timeout = aiohttp.ClientTimeout(total=15)
         try:
             async with aiohttp.ClientSession(timeout=timeout) as session:
                 async with session.post(

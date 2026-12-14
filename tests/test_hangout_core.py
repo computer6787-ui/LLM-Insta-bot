@@ -15,7 +15,7 @@ from instagrapi import Client
 from instagrapi.exceptions import ChallengeRequired, DirectThreadNotFound
 
 from bot.instagram_client import InstagramChallengeError, InstagramClient
-from bot.mobile_hangout.app import HangoutApp, inbox_poll_delay
+from bot.mobile_hangout.app import HangoutApp
 from bot.mobile_hangout.ai_brain import AISettings
 from bot.mobile_hangout.commands import COMMANDS, CommandHandler
 from bot.mobile_hangout.config import HangoutSettings
@@ -177,19 +177,6 @@ class HangoutCoreTests(unittest.TestCase):
                 "postgresql://test.invalid/db",
                 schema='public"; DROP SCHEMA public;--',
             )
-
-    def test_inbox_poll_delay_speeds_up_after_human_activity(self):
-        with patch("bot.mobile_hangout.app.random.uniform", return_value=8.5) as uniform:
-            self.assertEqual(inbox_poll_delay(100.0, 279.0, 30), 8.5)
-        uniform.assert_called_once_with(7, 10)
-
-        with patch("bot.mobile_hangout.app.random.uniform", return_value=30.0) as uniform:
-            self.assertEqual(inbox_poll_delay(100.0, 280.0, 30), 30.0)
-            self.assertEqual(inbox_poll_delay(None, 100.0, 30), 30.0)
-        self.assertEqual(
-            [call.args for call in uniform.call_args_list],
-            [(25, 35), (25, 35)],
-        )
 
     def test_member_roster_excludes_bot_tracks_changes_and_rotates_tags(self):
         with TemporaryDirectory() as temp_dir:
@@ -714,7 +701,10 @@ class HangoutCoreTests(unittest.TestCase):
                 side_effect=lambda messages: messages[0],
             ):
                 await scheduler._send_fixed_post_if_due(
-                    datetime(2026, 12, 14, 6, 1, tzinfo=DHAKA_TZ)
+                    datetime(2026, 12, 14, 6, 4, tzinfo=DHAKA_TZ)
+                )
+                await scheduler._send_fixed_post_if_due(
+                    datetime(2026, 12, 14, 6, 5, tzinfo=DHAKA_TZ)
                 )
                 await scheduler._send_fixed_post_if_due(
                     datetime(2026, 12, 14, 0, 0, tzinfo=timezone.utc)
@@ -758,6 +748,22 @@ class HangoutCoreTests(unittest.TestCase):
                     FIXED_POSTS[1][0],
                 ],
             )
+
+        asyncio.run(run())
+
+    def test_fixed_posts_are_not_sent_after_the_five_minute_retry_window(self):
+        async def run():
+            app = SimpleNamespace(
+                store=FakeStore(),
+                send_text=AsyncMock(),
+            )
+            scheduler = HangoutScheduler(app)
+
+            await scheduler._send_fixed_post_if_due(
+                datetime(2026, 12, 14, 10, 5, tzinfo=DHAKA_TZ)
+            )
+
+            app.send_text.assert_not_awaited()
 
         asyncio.run(run())
 

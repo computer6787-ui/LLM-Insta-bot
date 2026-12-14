@@ -151,7 +151,7 @@ class HangoutScheduler:
     async def _send_fixed_post_if_due(self, now: datetime) -> None:
         local_now = now.astimezone(DHAKA_TZ)
         messages = FIXED_POSTS.get(local_now.hour)
-        if messages is None or local_now.minute > 1:
+        if messages is None or local_now.minute > 4:
             return
 
         slot_key = f"fixed_post_sent_{local_now.hour:02d}"

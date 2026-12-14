@@ -1,7 +1,6 @@
 import asyncio
 import logging
 import random
-import time
 from datetime import datetime, timezone
 from pathlib import Path
 from tempfile import TemporaryDirectory
@@ -16,19 +15,6 @@ from .media import GifResult, KlipyService, MediaError, YouTubeService
 from .models import GroupMessage, InboxThread
 from .scheduler import HangoutScheduler
 from .storage import HangoutStore
-
-
-def inbox_poll_delay(
-    last_activity: float | None,
-    now: float,
-    idle_poll_seconds: int,
-) -> float:
-    if last_activity is not None and now - last_activity < 180:
-        return random.uniform(7, 10)
-    return random.uniform(
-        max(15, idle_poll_seconds - 5),
-        idle_poll_seconds + 5,
-    )
 
 
 class HangoutApp:
@@ -205,7 +191,6 @@ class HangoutApp:
             store.set_state("inbox_initialized", "true")
 
     async def _poll_inbox(self) -> None:
-        last_human_activity: float | None = None
         while True:
             pending = []
             for thread in await self.instagram.fetch_inbox():
@@ -228,9 +213,6 @@ class HangoutApp:
                     ]
                 pending.extend((message, store) for message in messages)
 
-            if any(not message.is_bot for message, _ in pending):
-                last_human_activity = time.monotonic()
-
             for message, store in sorted(pending, key=lambda item: item[0].sent_at):
                 if message.is_bot:
                     continue
@@ -244,13 +226,7 @@ class HangoutApp:
                     message,
                     username,
                 )
-            await asyncio.sleep(
-                inbox_poll_delay(
-                    last_human_activity,
-                    time.monotonic(),
-                    self.settings.poll_seconds,
-                )
-            )
+            await asyncio.sleep(random.uniform(7, 10))
 
     async def _refresh_members_loop(self) -> None:
         while True:

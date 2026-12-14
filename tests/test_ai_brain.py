@@ -353,10 +353,11 @@ class AIBrainTests(unittest.TestCase):
                 with patch(
                     "bot.mobile_hangout.ai_brain.aiohttp.ClientSession",
                     return_value=FakeSession(),
-                ):
+                ) as client_session:
                     result = await brain._search_web("cats")
 
                 self.assertEqual(FakeSession.request[0], "https://llm.example/v1/search")
+                self.assertEqual(client_session.call_args.kwargs["timeout"].total, 15)
                 request = FakeSession.request[1]
                 self.assertEqual(
                     request["headers"]["Authorization"],

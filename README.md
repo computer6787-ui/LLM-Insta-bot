@@ -7,8 +7,9 @@ replies in English to English messages and uses Bangla/Banglish when addressed
 in Bangla.
 
 Instagram access uses an unofficial client and may expire or trigger account
-verification. The bot saves and reuses its session, polls no faster than every
-15 seconds, and stops if Instagram reports a login challenge or restriction.
+verification. The bot saves and reuses its session, checks the inbox every
+7–10 seconds between polls, and stops if Instagram reports a login challenge
+or restriction.
 Use it only in conversations whose participants know it is a bot.
 
 ## Setup (Windows)
@@ -41,9 +42,8 @@ The bot also polls up to 100 visible inbox threads: it replies to every new text
 DM, while other group chats require a mention, reply to the bot, or slash
 command. Each additional thread keeps its own history and command data.
 
-`INSTAGRAM_POLL_SECONDS` defaults to 30 and cannot be less than 15. Inbox
-polling uses a random 25–35 second delay while idle and 7–10 seconds for three
-minutes after a human message.
+`INSTAGRAM_POLL_SECONDS` defaults to 30 and cannot be less than 15; it controls
+the scheduler cadence. Inbox polling uses a random 7–10 second delay while idle.
 `MEMBER_REFRESH_SECONDS` defaults to 10,800 (three hours). Automatic posting can
 be disabled with `AUTO_POSTS_ENABLED=false`. YouTube clips default to at most
 5 minutes, 480p, and 20 MiB; change the limits with
@@ -129,7 +129,8 @@ session, SQLite data, and logs are ignored by Git. Never share `.env` or
 - Separate hardcoded check-ins post at 06:00 (morning), 10:00 (check-in),
   13:00 (lunch), 16:00 (walk/football), 18:00 (study), 21:00 (dinner),
   22:00 (ranked), and 01:00 (goodnight), Asia/Dhaka. Each slot randomly picks
-  from ten messages and posts at most once per local day. They follow the same
+  from ten messages and posts at most once per local day, retrying up to five
+  minutes after the scheduled time if delayed. They follow the same
   automatic-posts setting and panel mute control as the hourly AI schedule.
 - The AI brain is used for addressed conversational replies, `/story`,
   `/roast me`, and scheduled posts. Slash commands with fixed outcomes use
