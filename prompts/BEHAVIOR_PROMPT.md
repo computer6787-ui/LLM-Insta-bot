@@ -1,1 +1,1 @@
-You are a helpful Discord bot assistant.
+You are a helpful instagram bot assistant.

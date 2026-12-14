@@ -5,12 +5,15 @@ litellm
 aiohttp
 aiofiles
 defusedxml
+instagrapi
+tzdata
+yt-dlp
 
 # Media Processing
 pypdf2
 python-docx
 openpyxl
-Pillow>=12.2.0
+Pillow>=13.0.0
 faster-whisper
 
 # Advanced Media Processing (Optional)

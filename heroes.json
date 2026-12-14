@@ -1,0 +1,42 @@
+[
+  {
+    "name": "Miya",
+    "roles": ["Marksman"],
+    "lanes": ["Gold"]
+  },
+  {
+    "name": "Layla",
+    "roles": ["Marksman"],
+    "lanes": ["Gold"]
+  },
+  {
+    "name": "Tigreal",
+    "roles": ["Tank"],
+    "lanes": ["Roam"]
+  },
+  {
+    "name": "Eudora",
+    "roles": ["Mage"],
+    "lanes": ["Mid"]
+  },
+  {
+    "name": "Zilong",
+    "roles": ["Fighter"],
+    "lanes": ["EXP"]
+  },
+  {
+    "name": "Balmond",
+    "roles": ["Fighter"],
+    "lanes": ["Jungle", "EXP"]
+  },
+  {
+    "name": "Nana",
+    "roles": ["Mage", "Support"],
+    "lanes": ["Mid"]
+  },
+  {
+    "name": "Saber",
+    "roles": ["Assassin"],
+    "lanes": ["Jungle"]
+  }
+]

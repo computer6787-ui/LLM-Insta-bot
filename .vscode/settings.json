@@ -4,5 +4,6 @@
     "**/__pycache__": true,
     "**/*venv": true,
     "**/.backup": true,
-  }
+  },
+  "python-envs.defaultEnvManager": "ms-python.python:venv"
 }

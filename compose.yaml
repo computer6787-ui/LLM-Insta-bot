@@ -1,5 +1,5 @@
-# LLM Discord Bot in Docker. On a server, deploy/llm-discord-bot.service runs this project
-# under systemd so it starts at boot; see "Run with Docker" in the README.
+# Instagram ML hangout bot in Docker. The existing systemd unit still starts this project
+# at boot; see "Docker" in the README.
 name: llm-discord-bot
 
 services:
@@ -14,6 +14,8 @@ services:
     container_name: llm-discord-bot
     restart: unless-stopped
     init: true
+    stdin_open: true
+    tty: true
     # main.py shuts down cleanly on Ctrl+C; SIGTERM would skip its cleanup.
     stop_signal: SIGINT
     stop_grace_period: 30s

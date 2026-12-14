@@ -1,0 +1,295 @@
+import random
+import re
+from dataclasses import dataclass
+from datetime import datetime, timezone
+
+from .ai_brain import DHAKA_TZ
+from .games import GameService, THIS_OR_THAT
+from .media import MediaError, YouTubeService
+from .models import GroupMessage
+
+
+ROLES = {"exp", "jungle", "mid", "gold", "roam"}
+
+
+@dataclass(frozen=True)
+class CommandSpec:
+    name: str
+    usage: str
+    example: str
+    description: str
+    handler: str
+    category: str
+
+
+COMMANDS = (
+    CommandSpec("help", "/help", "/help", "Show command list", "help", "✨ START"),
+    CommandSpec("squad", "/squad [HH:MM]", "/squad 21:00", "Schedule a match", "squad", "⚔️ SQUAD"),
+    CommandSpec("join", "/join [role]", "/join jungle", "Pick a role", "join", "⚔️ SQUAD"),
+    CommandSpec("win", "/win [mvp]", "/win @rafi", "Log a win", "win", "📊 MATCH"),
+    CommandSpec("lose", "/lose", "/lose", "Log a loss", "lose", "📊 MATCH"),
+    CommandSpec("stats", "/stats", "/stats", "Show stats", "stats", "📊 MATCH"),
+    CommandSpec("hero", "/hero", "/hero", "Roll a hero", "hero", "🎲 FUN"),
+    CommandSpec("guess", "/guess", "/guess", "Guess a hero", "guess", "🎲 FUN"),
+    CommandSpec("tot", "/tot", "/tot", "This or that", "tot", "🎲 FUN"),
+    CommandSpec("story", "/story [start|continue]", "/story continue", "Continue story", "story", "🎲 FUN"),
+    CommandSpec("roast", "/roast on|off|me", "/roast on", "Manage light roasts", "roast", "🎲 FUN"),
+    CommandSpec("remember", "/remember [text]", "/remember lord at 2%", "Save/list a joke", "remember", "🧠 INSIDE JOKES"),
+    CommandSpec("forget", "/forget [text]", "/forget lord at 2%", "Delete a joke", "forget", "🧠 INSIDE JOKES"),
+    CommandSpec("gif", "/gif [mood]", "/gif clutch win", "Find a GIF", "gif", "🎬 MEDIA"),
+    CommandSpec("yt", "/yt [link]", "/yt https://youtu.be/...", "Share a clip", "youtube", "🎬 MEDIA"),
+)
+
+
+class CommandHandler:
+    def __init__(self, app, thread_id: int | None = None):
+        self.app = app
+        self.thread_id = thread_id
+        self.store = app.store if thread_id is None else app.store_for_thread(thread_id)
+        self.games = GameService(self.store, app.settings.heroes_file)
+        self._specs = {spec.name: spec for spec in COMMANDS}
+
+    async def handle(self, message: GroupMessage, username: str) -> None:
+        text = message.text.strip()
+        if not text:
+            return
+        if text.startswith("/"):
+            await self._ensure_disclosure()
+            command, _, arguments = text[1:].partition(" ")
+            spec = self._specs.get(command.casefold())
+            if spec is None:
+                await self._send_text("Unknown command—try /help.")
+                return
+            try:
+                response = await getattr(self, spec.handler)(
+                    message,
+                    username,
+                    arguments.strip(),
+                )
+            except MediaError as error:
+                response = str(error)
+            if response:
+                await self._send_text(response)
+            return
+
+        mentioned = bool(
+            re.search(
+                rf"(?<!\w)@{re.escape(self.app.instagram.username)}\b",
+                text,
+                re.IGNORECASE,
+            )
+        )
+        directly_addressed = not message.is_group or message.replies_to_bot or mentioned
+        if not directly_addressed:
+            return
+
+        await self._ensure_disclosure()
+        guess_response = self.games.check_guess(text)
+        if guess_response:
+            await self._send_text(guess_response)
+            return
+
+        answer = await self.app.brain.reply(
+            username,
+            text,
+            self.store.recent_chat(before=message.sent_at),
+        )
+        await self._send_text(answer)
+
+    async def help(self, message: GroupMessage, username: str, arguments: str) -> str:
+        lines = [
+            "🎮  ML SQUAD COMMANDS",
+            "Try the example shown after →",
+            "━━━━━━━━━━━━━━━━━━━━",
+        ]
+        categories: dict[str, list[CommandSpec]] = {}
+        for spec in COMMANDS:
+            categories.setdefault(spec.category, []).append(spec)
+        for category, specs in categories.items():
+            lines.extend(("", category))
+            lines.extend(
+                f"{spec.usage} → {spec.example} · {spec.description}"
+                for spec in specs
+            )
+        return "\n".join(lines)
+
+    async def squad(self, message: GroupMessage, username: str, arguments: str) -> str:
+        now = datetime.now(DHAKA_TZ)
+        if arguments:
+            try:
+                requested = datetime.strptime(arguments, "%H:%M").time()
+            except ValueError:
+                return "Use /squad HH:MM in Dhaka time, for example /squad 21:00."
+            starts_at = datetime.combine(now.date(), requested, tzinfo=DHAKA_TZ)
+            if starts_at <= now:
+                starts_at += timedelta(days=1)
+        else:
+            starts_at = now + timedelta(minutes=15)
+        squad_id = self.store.create_squad(
+            starts_at.astimezone(timezone.utc).isoformat(),
+            message.user_id,
+        )
+        self.store.set_state("latest_squad_id", str(squad_id))
+        return f"Squad-up at {starts_at:%I:%M %p} Dhaka time! Use /join [role] to lock in."
+
+    async def join(self, message: GroupMessage, username: str, arguments: str) -> str:
+        role = arguments.casefold()
+        if role not in ROLES:
+            return "Pick a role: EXP, jungle, mid, gold, or roam. Example: /join roam"
+        squad_id = self.store.get_state("latest_squad_id")
+        squad = self.store.latest_squad()
+        if not squad_id or not squad or str(squad["id"]) != squad_id:
+            return "No squad-up yet. Start one with /squad [HH:MM]."
+        starts_at = datetime.fromisoformat(str(squad["starts_at"]))
+        if starts_at <= datetime.now(timezone.utc):
+            return "That squad-up has already started. Start another with /squad [HH:MM]."
+        if not self.store.join_squad(int(squad_id), message.user_id, username, role):
+            return f"{username}, you're already on this squad."
+        return f"{username} joined as {role}."
+
+    async def hero(self, message: GroupMessage, username: str, arguments: str) -> str:
+        return self.games.hero_roulette()
+
+    async def guess(self, message: GroupMessage, username: str, arguments: str) -> str:
+        return self.games.start_guess()
+
+    async def tot(self, message: GroupMessage, username: str, arguments: str) -> str:
+        return random.choice(THIS_OR_THAT)
+
+    async def win(self, message: GroupMessage, username: str, arguments: str) -> str:
+        mvp_id = None
+        mvp_username = None
+        if arguments:
+            sought = arguments.lstrip("@").casefold()
+            member = next(
+                (
+                    candidate
+                    for candidate in self.store.active_members()
+                    if candidate.username.casefold() == sought
+                    or candidate.full_name.casefold() == sought
+                ),
+                None,
+            )
+            if member is None:
+                return "I couldn't find that MVP in the group member list."
+            mvp_id, mvp_username = member.user_id, member.username
+        self.store.record_match(
+            message.user_id,
+            username,
+            "win",
+            mvp_id,
+            mvp_username,
+        )
+        return f"Win recorded for {username}." + (
+            f" MVP: {mvp_username}." if mvp_username else ""
+        )
+
+    async def lose(self, message: GroupMessage, username: str, arguments: str) -> str:
+        self.store.record_match(message.user_id, username, "lose")
+        return f"Loss recorded for {username}. Reset and go next."
+
+    async def stats(self, message: GroupMessage, username: str, arguments: str) -> str:
+        stats = self.store.match_stats()
+        if not stats:
+            return "No matches logged yet. Use /win or /lose after a game."
+        lines = ["Squad scoreboard:"]
+        for player in stats[:8]:
+            lines.append(
+                f"{player['username']}: {player['wins']}W-{player['losses']}L, "
+                f"streak {player['streak']}, MVP {player['mvps']}"
+            )
+        weekly_wins = max(stats, key=lambda player: int(player["weekly_wins"]))
+        weekly_mvps = max(stats, key=lambda player: int(player["weekly_mvps"]))
+        titles = []
+        if int(weekly_wins["weekly_wins"]):
+            titles.append(f"Weekly carry: {weekly_wins['username']}")
+        if int(weekly_mvps["weekly_mvps"]):
+            titles.append(f"Weekly MVP: {weekly_mvps['username']}")
+        lines.append("Weekly titles: " + ("; ".join(titles) if titles else "none yet"))
+        return "\n".join(lines)
+
+    async def story(self, message: GroupMessage, username: str, arguments: str) -> str:
+        current = self.store.get_state("squad_story", "") or ""
+        if arguments.casefold().startswith("start"):
+            current = ""
+        prompt = (
+            "Write the next short, funny, group-safe chapter of a Mobile Legends squad story. "
+            "Use only known game facts from heroes.json; don't invent patches or hero abilities. "
+            f"Continue this story: {current or '(start a new story about queuing as a squad)'}"
+        )
+        chapter = await self.app.brain.reply(
+            username,
+            prompt,
+            self.store.recent_chat(before=message.sent_at),
+            allow_search=False,
+        )
+        self.store.set_state("squad_story", f"{current}\n{chapter}".strip()[-4000:])
+        return chapter
+
+    async def roast(self, message: GroupMessage, username: str, arguments: str) -> str:
+        choice = arguments.casefold()
+        if choice == "on":
+            self.store.set_roast_enabled(message.user_id, True)
+            return "Roast mode on for you. Use /roast off any time."
+        if choice == "off":
+            self.store.set_roast_enabled(message.user_id, False)
+            return "Roast mode off for you."
+        if choice == "me":
+            if not self.store.roast_enabled(message.user_id):
+                return "Opt in first with /roast on."
+            return await self.app.brain.reply(
+                username,
+                "Give me one playful, gentle self-roast about my Mobile Legends habits. "
+                "Do not target identity, appearance, health, or sensitive traits.",
+                self.store.recent_chat(before=message.sent_at),
+                allow_search=False,
+            )
+        return "Use /roast on, /roast off, or /roast me."
+
+    async def remember(self, message: GroupMessage, username: str, arguments: str) -> str:
+        if not arguments:
+            saved = self.store.memories()
+            return "Inside jokes:\n" + "\n".join(f"- {item}" for item in saved[:10]) if saved else "No inside jokes saved."
+        return (
+            "Saved that inside joke."
+            if self.store.remember(arguments)
+            else "That inside joke is already saved."
+        )
+
+    async def forget(self, message: GroupMessage, username: str, arguments: str) -> str:
+        if not arguments:
+            return "Tell me the exact phrase: /forget [text]."
+        return (
+            "Forgot that inside joke."
+            if self.store.forget(arguments)
+            else "I couldn't find that exact inside joke."
+        )
+
+    async def gif(self, message: GroupMessage, username: str, arguments: str) -> str:
+        query = arguments or "Mobile Legends meme"
+        gif = await self.app.klipy.find_new_gif(query)
+        await self.app.send_gif(gif, thread_id=self.thread_id)
+        return ""
+
+    async def youtube(self, message: GroupMessage, username: str, arguments: str) -> str:
+        if not arguments:
+            return "Usage: /yt [public HTTPS YouTube link]"
+        if not YouTubeService._is_allowed_url(arguments):
+            return "Use a public HTTPS YouTube link."
+        self.app.queue_youtube(arguments, thread_id=self.thread_id)
+        return "Got the link—checking it now. I'll send the clip or a watch link here shortly."
+
+    async def _send_text(self, text: str) -> None:
+        if self.thread_id is None:
+            await self.app.send_text(text)
+        else:
+            await self.app.send_text(text, thread_id=self.thread_id)
+
+    async def _ensure_disclosure(self) -> None:
+        if self.thread_id is None or self.store.get_state("bot_disclosure_sent") == "true":
+            return
+        await self._send_text(
+            f"Hi, I'm @{self.app.instagram.username}, an AI bot. "
+            "I can help with Mobile Legends and commands—try /help."
+        )
+        self.store.set_state("bot_disclosure_sent", "true")

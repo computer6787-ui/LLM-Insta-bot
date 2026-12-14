@@ -1,9 +1,9 @@
-# LLM Discord Bot. compose.yaml runs this image with the bot's .env, data and logs mounted
+# Instagram ML hangout bot. compose.yaml runs this image with the bot's .env, data and logs mounted
 # from the checkout; see "Run with Docker" in the README.
 FROM python:3.12-slim-bookworm
 
-LABEL org.opencontainers.image.title="llm-discord-bot" \
-      org.opencontainers.image.source="https://github.com/Adriwin06/LLM-Discord-Bot"
+LABEL org.opencontainers.image.title="ml-instagram-hangout-bot" \
+      org.opencontainers.image.source="https://github.com/computer6787-ui/LLM-Insta-bot"
 
 # ffmpeg/ffprobe handle audio and video attachments; Tesseract does OCR for text-only models.
 RUN apt-get update \

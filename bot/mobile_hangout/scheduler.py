@@ -1,0 +1,284 @@
+import asyncio
+import logging
+import random
+from datetime import datetime, timedelta, timezone
+
+from .ai_brain import DHAKA_TZ
+from .media import MediaError
+
+
+FIXED_POSTS = {
+    6: (
+        "Good morning, squad! Hope today starts well for everyone.",
+        "Morning, everyone! Wishing the squad a calm and happy start.",
+        "Good morning! Get some water and ease into the day, squad.",
+        "Rise and shine, team! Hope everyone slept well.",
+        "Morning, squad! Sending good energy for the day ahead.",
+        "Good morning, everyone! Take it one step at a time today.",
+        "A fresh day is here, squad. Hope it treats you kindly.",
+        "Morning! Hope everyone has something good to look forward to today.",
+        "Good morning, team! Stretch a little and start the day easy.",
+        "Hey squad, good morning! Wishing everyone a solid day.",
+    ),
+    10: (
+        "How's everyone's day going so far?",
+        "Quick check-in, squad: how's the morning treating you?",
+        "Everyone doing okay today? Drop a quick update if you feel like it.",
+        "How's work, study, or whatever's on today's mission going?",
+        "Squad check: what's everyone up to this morning?",
+        "How's your energy level today, team?",
+        "Any small wins so far today, squad?",
+        "How's everyone feeling this morning? No pressure, just checking in.",
+        "What's keeping everyone busy today?",
+        "Quick status check: all good with the squad?",
+    ),
+    13: (
+        "Good noon, squad! Remember to take a lunch break and eat something.",
+        "Lunch reminder, everyone: pause for a bit and grab some food.",
+        "It's around lunch time! Hope everyone gets a proper meal today.",
+        "Squad, don't forget lunch. A break and some food can help.",
+        "Good noon! Take a breather and enjoy lunch, everyone.",
+        "Friendly lunch check: have you eaten yet, team?",
+        "Time to step away for lunch, squad. Take care of yourselves.",
+        "Hope everyone has a tasty lunch today. Don't skip it!",
+        "Lunch break time! Put the tasks down for a little while, squad.",
+        "Good noon, everyone! Remember to eat and recharge.",
+    ),
+    16: (
+        "Afternoon reminder: take a walk or kick a football around if you can.",
+        "Squad, a little fresh air could be nice. Fancy a short walk?",
+        "Stretch break! Maybe take a walk or play some football this afternoon.",
+        "Step away from the screen for a bit, team. A short walk counts.",
+        "Afternoon check: anyone up for a little football or a walk?",
+        "Get some fresh air if you can, squad. Your future self says thanks.",
+        "Time to move around a little. Walk, stretch, or kick a ball with friends.",
+        "A short outdoor break might reset the afternoon, everyone.",
+        "Squad, loosen up after the day so far: walk or football time?",
+        "Don't stay glued to the chair all day. Take a quick walk, team.",
+    ),
+    18: (
+        "Evening reminder: study a little first, then we can queue ranked.",
+        "Squad, get a bit of studying done before ranked later.",
+        "A small study session now, ranked games after. Deal, team?",
+        "Evening check-in: finish a little work before we grind ranked.",
+        "Let's handle a bit of study first so ranked feels earned.",
+        "Books for a little while, ranked after. You got this, squad.",
+        "Before we queue ranked, let's all make a little progress on studying.",
+        "Study break plan: focus a bit now, then squad games later.",
+        "Evening, team! Do a little revision before jumping into ranked.",
+        "Tiny study goal first, ranked grind later. Keep it balanced, squad.",
+    ),
+    21: (
+        "Dinner time, squad! Remember to eat and take a proper break.",
+        "It's dinner time. Hope everyone gets a good meal tonight.",
+        "Squad dinner check: have you eaten yet?",
+        "Pause the grind for dinner, everyone. Food first!",
+        "Dinner reminder: recharge before any more games, team.",
+        "Hope the squad has something nice for dinner tonight.",
+        "Take a real dinner break, squad. The queue can wait a little.",
+        "Good evening! Don't forget to eat before settling in.",
+        "Dinner time check-in: go grab a meal and come back refreshed.",
+        "Everyone, take care of dinner before the night's plans.",
+    ),
+    22: (
+        "Finally, squad time! Let's grind some ranked together.",
+        "Ranked time, team! Who's ready to queue?",
+        "Let's get the squad together and start the ranked grind.",
+        "Queue up, everyone! Time for some ranked games.",
+        "The squad is on: let's play ranked and have fun.",
+        "Who's joining for ranked? Let's make tonight's games count.",
+        "Ready for the rank grind, squad? Let's go!",
+        "It's game time! Gather up for a few ranked matches.",
+        "Ranked queue is calling. Squad, let's get moving!",
+        "Let's end the day with a good squad session. Ranked?",
+    ),
+    1: (
+        "Goodnight, squad! Sleep well; automatic posts pause until 6 AM.",
+        "That's it for tonight, everyone. Goodnight until the 6 AM check-in!",
+        "Goodnight, team! Rest up; scheduled messages return at 6 AM.",
+        "Time to call it a night, squad. No more scheduled posts until 6 AM.",
+        "Sleep well, everyone! I'll be quiet until the morning post at 6.",
+        "Goodnight, squad. Take care and get some rest before tomorrow.",
+        "Signing off for the night, team. Scheduled messages resume at 6 AM.",
+        "Night, everyone! Rest well; the next scheduled post is at 6 AM.",
+        "Goodnight! Put the phone down and get some rest, squad.",
+        "That's a wrap for tonight. Sleep well; see you after 6 AM.",
+    ),
+}
+
+
+def next_random_slot(now: datetime, interval_hours: int = 1) -> datetime:
+    local_now = now.astimezone(DHAKA_TZ)
+    candidate = local_now.replace(minute=0, second=0, microsecond=0) + timedelta(hours=interval_hours)
+    while not (6 <= candidate.hour <= 23 or candidate.hour == 0):
+        if 1 <= candidate.hour < 6:
+            candidate = candidate.replace(hour=6)
+        else:
+            candidate = (candidate + timedelta(days=1)).replace(hour=6)
+    return candidate.replace(minute=random.randint(0, 59))
+
+
+class HangoutScheduler:
+    def __init__(self, app):
+        self.app = app
+
+    async def run_fixed_posts(self) -> None:
+        while True:
+            now = datetime.now(DHAKA_TZ)
+            try:
+                if (
+                    self.app.settings.automatic_posts_enabled
+                    and not self._is_muted(now)
+                ):
+                    await self._send_fixed_post_if_due(now)
+            except asyncio.CancelledError:
+                raise
+            except Exception:
+                logging.exception("Fixed-post scheduler failed; will retry on its next poll.")
+            await asyncio.sleep(self.app.settings.poll_seconds)
+
+    async def run(self) -> None:
+        while True:
+            now = datetime.now(DHAKA_TZ)
+            try:
+                await self._tick(now)
+            except asyncio.CancelledError:
+                raise
+            except Exception:
+                logging.exception("Scheduler tick failed; will retry on its next poll.")
+            await asyncio.sleep(self.app.settings.poll_seconds)
+
+    async def _send_fixed_post_if_due(self, now: datetime) -> None:
+        local_now = now.astimezone(DHAKA_TZ)
+        messages = FIXED_POSTS.get(local_now.hour)
+        if messages is None or local_now.minute > 1:
+            return
+
+        slot_key = f"fixed_post_sent_{local_now.hour:02d}"
+        post_date = local_now.date().isoformat()
+        if self.app.store.get_state(slot_key, "") == post_date:
+            return
+
+        await self.app.send_text(random.choice(messages))
+        self.app.store.set_state(slot_key, post_date)
+
+    async def _tick(self, now: datetime) -> None:
+        if not self.app.settings.automatic_posts_enabled:
+            return
+        if self._is_muted(now):
+            return
+        await self._send_squad_reminder(now)
+        await self._send_auto_post_if_due(now)
+
+    def note_human_message(self, sent_at: str) -> None:
+        waiting_since = self.app.store.get_state("auto_waiting_since", "")
+        if not waiting_since or sent_at <= waiting_since:
+            return
+        self.app.store.set_state("auto_waiting_since", "")
+        self.app.store.set_state("auto_ignored_posts", "0")
+        next_time = next_random_slot(datetime.now(DHAKA_TZ), 1)
+        self.app.store.set_state("auto_next_at", next_time.astimezone(timezone.utc).isoformat())
+
+    def _is_muted(self, now: datetime) -> bool:
+        muted_until = self.app.store.get_state("auto_muted_until", "")
+        if not muted_until:
+            return False
+        if muted_until == "permanent":
+            return True
+        try:
+            return datetime.fromisoformat(muted_until) > now.astimezone(timezone.utc)
+        except ValueError:
+            logging.error("Ignoring invalid auto_muted_until value in persistent state.")
+            self.app.store.set_state("auto_muted_until", "")
+            return False
+
+    async def _send_squad_reminder(self, now: datetime) -> None:
+        current_utc = now.astimezone(timezone.utc)
+        for thread_id, store in self.app.thread_stores.items():
+            squad = store.latest_squad()
+            if not squad:
+                continue
+            squad_id = str(squad["id"])
+            if store.get_state("reminded_squad_id", "") == squad_id:
+                continue
+            starts_at = datetime.fromisoformat(str(squad["starts_at"]))
+            if current_utc < starts_at - timedelta(minutes=10) or current_utc >= starts_at:
+                continue
+            participants = store.squad_members(int(squad_id))
+            lineup = ", ".join(
+                f"{name} ({role})" for name, role, _ in participants
+            ) or "No roles locked yet"
+            await self.app.send_text(
+                f"Squad reminder: we're up at "
+                f"{starts_at.astimezone(DHAKA_TZ):%I:%M %p} Dhaka. Lineup: {lineup}.",
+                thread_id=thread_id,
+            )
+            store.set_state("reminded_squad_id", squad_id)
+
+    async def _send_auto_post_if_due(self, now: datetime) -> None:
+        local_now = now.astimezone(DHAKA_TZ)
+        if not (6 <= local_now.hour <= 23 or local_now.hour == 0):
+            next_time = next_random_slot(local_now, 1)
+            self.app.store.set_state("auto_next_at", next_time.astimezone(timezone.utc).isoformat())
+            return
+
+        now_utc = now.astimezone(timezone.utc)
+        stored_next = self.app.store.get_state("auto_next_at", "")
+        try:
+            next_time = datetime.fromisoformat(stored_next) if stored_next else None
+        except ValueError:
+            logging.error("Ignoring invalid auto_next_at value in persistent state.")
+            next_time = None
+        if next_time is None:
+            next_time = next_random_slot(now, 1)
+            self.app.store.set_state("auto_next_at", next_time.astimezone(timezone.utc).isoformat())
+            return
+        if now_utc < next_time:
+            return
+
+        waiting_since = self.app.store.get_state("auto_waiting_since", "")
+        ignored = int(self.app.store.get_state("auto_ignored_posts", "0") or "0")
+        if waiting_since:
+            ignored += 1
+            self.app.store.set_state("auto_ignored_posts", str(ignored))
+            self.app.store.set_state("auto_waiting_since", "")
+        interval = 3 if ignored >= 2 else 1
+        next_time = next_random_slot(now, interval)
+        self.app.store.set_state("auto_next_at", next_time.astimezone(timezone.utc).isoformat())
+
+        try:
+            await self._make_auto_post(now)
+        except MediaError as error:
+            logging.warning("Automatic KLIPY media unavailable: %s", error)
+            await self.app.send_text("Quick ML topic: what's your best role for tonight's squad?")
+        self.app.store.set_state("auto_waiting_since", now_utc.isoformat())
+
+    async def _make_auto_post(self, now: datetime) -> None:
+        member = self.app.store.next_tag_member()
+        if member and random.random() < 0.5:
+            line = await self.app.brain.reply(
+                member.username,
+                f"Write one short, time-appropriate Banglish squad greeting for @{member.username}. "
+                f"Current Dhaka time is {now:%I:%M %p}. Invite them to play Mobile Legends.",
+                self.app.store.recent_chat(),
+                now=now,
+                allow_search=False,
+            )
+            daypart = "morning" if 6 <= now.hour < 12 else "evening" if now.hour < 21 else "night"
+            gif = await self.app.klipy.find_new_gif(f"Mobile Legends {daypart} meme")
+            await self.app.send_text(f"@{member.username} {line}")
+            try:
+                await self.app.send_gif(gif)
+            except MediaError as error:
+                logging.warning("Automatic KLIPY media unavailable: %s", error)
+            return
+
+        topic = await self.app.brain.reply(
+            "squad",
+            "Suggest one short, fun Mobile Legends topic for the group to discuss. "
+            "Do not state hero or patch facts unless they are present in heroes.json.",
+            self.app.store.recent_chat(),
+            now=now,
+            allow_search=False,
+        )
+        await self.app.send_text(topic)

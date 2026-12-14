@@ -1,0 +1,53 @@
+import os
+from dataclasses import dataclass
+from pathlib import Path
+
+from dotenv import load_dotenv
+
+
+ROOT = Path(__file__).resolve().parents[2]
+
+
+@dataclass(frozen=True)
+class HangoutSettings:
+    session_id: str
+    session_file: Path
+    database_path: Path
+    heroes_file: Path
+    poll_seconds: int
+    member_refresh_seconds: int
+    automatic_posts_enabled: bool
+    klipy_api_key: str
+    youtube_max_duration_seconds: int
+    youtube_max_file_bytes: int
+
+    @classmethod
+    def from_env(cls) -> "HangoutSettings":
+        load_dotenv()
+        poll_seconds = int(os.getenv("INSTAGRAM_POLL_SECONDS", "30"))
+        member_refresh_seconds = int(os.getenv("MEMBER_REFRESH_SECONDS", "10800"))
+        youtube_max_duration_seconds = int(os.getenv("YOUTUBE_MAX_DURATION_SECONDS", "300"))
+        youtube_max_file_bytes = int(os.getenv("YOUTUBE_MAX_FILE_BYTES", str(20 * 1024 * 1024)))
+        if poll_seconds < 15:
+            raise ValueError("INSTAGRAM_POLL_SECONDS must be at least 15 to keep polling modest.")
+        if member_refresh_seconds < poll_seconds:
+            raise ValueError("MEMBER_REFRESH_SECONDS must not be shorter than the message poll interval.")
+        if youtube_max_duration_seconds <= 0 or youtube_max_file_bytes <= 0:
+            raise ValueError("YouTube clip duration and size limits must be positive.")
+
+        database_path = Path(os.getenv("BOT_DATABASE_PATH", str(ROOT / "data" / "hangout.sqlite3")))
+        if not database_path.is_absolute():
+            database_path = ROOT / database_path
+
+        return cls(
+            session_id=os.getenv("INSTAGRAM_SESSIONID", "").strip(),
+            session_file=ROOT / "data" / "instagram_session.json",
+            database_path=database_path,
+            heroes_file=ROOT / "heroes.json",
+            poll_seconds=poll_seconds,
+            member_refresh_seconds=member_refresh_seconds,
+            automatic_posts_enabled=os.getenv("AUTO_POSTS_ENABLED", "true").strip().lower() == "true",
+            klipy_api_key=os.getenv("KLIPY_API_KEY", "").strip(),
+            youtube_max_duration_seconds=youtube_max_duration_seconds,
+            youtube_max_file_bytes=youtube_max_file_bytes,
+        )

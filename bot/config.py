@@ -139,3 +139,9 @@ class Config:
         self.DEFAULT_VIDEO_FRAME_TIMEOUT_SECONDS = float(os.getenv("DEFAULT_VIDEO_FRAME_TIMEOUT_SECONDS", 20))
         self.DEFAULT_VIDEO_MAX_FRAMES = int(os.getenv("DEFAULT_VIDEO_MAX_FRAMES", 8))
         self.DEFAULT_VIDEO_FRAME_QUALITY = int(os.getenv("DEFAULT_VIDEO_FRAME_QUALITY", 85))
+
+
+        # Instagram Configuration
+        self.INSTAGRAM_USERNAME = os.getenv("INSTAGRAM_USERNAME")
+        self.INSTAGRAM_PASSWORD = os.getenv("INSTAGRAM_PASSWORD")
+        self.INSTAGRAM_SESSIONID = os.getenv("INSTAGRAM_SESSIONID")

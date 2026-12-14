@@ -1,0 +1,403 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#10130f">
+  <title>ML Squad · Control Room</title>
+  <style>
+    :root {
+      color-scheme: dark;
+      --bg: #10130f;
+      --panel: #191e19;
+      --panel-2: #202720;
+      --line: #303a31;
+      --text: #edf2e8;
+      --muted: #9da99a;
+      --green: #b6f36a;
+      --green-dark: #213019;
+      --red: #ff7777;
+      --amber: #f3cb72;
+      font: 15px/1.5 Inter, ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      min-height: 100vh;
+      background:
+        radial-gradient(ellipse at 82% -10%, #37462a66, transparent 38rem),
+        var(--bg);
+      color: var(--text);
+    }
+    button, input, textarea { font: inherit; }
+    button {
+      border: 1px solid var(--line);
+      border-radius: 10px;
+      padding: 10px 14px;
+      background: var(--panel-2);
+      color: var(--text);
+      cursor: pointer;
+      transition: border-color .15s, transform .15s, background .15s;
+    }
+    button:hover { border-color: #708064; transform: translateY(-1px); }
+    button:focus-visible, input:focus-visible, textarea:focus-visible {
+      outline: 2px solid var(--green);
+      outline-offset: 2px;
+    }
+    button:disabled { opacity: .48; cursor: wait; transform: none; }
+    input, textarea {
+      width: 100%;
+      border: 1px solid var(--line);
+      border-radius: 10px;
+      padding: 11px 12px;
+      color: var(--text);
+      background: #111611;
+    }
+    label { display: grid; gap: 7px; color: var(--muted); font-size: 13px; }
+    .wrap { width: min(1120px, calc(100% - 36px)); margin: 0 auto; }
+    header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 24px 0;
+      border-bottom: 1px solid #ffffff12;
+    }
+    .brand { display: flex; align-items: center; gap: 12px; }
+    .mark {
+      display: grid; place-items: center; width: 42px; height: 42px;
+      border-radius: 13px; background: var(--green); color: #172010;
+      font-weight: 900; letter-spacing: -.08em;
+    }
+    .brand strong { display: block; font-size: 15px; letter-spacing: .01em; }
+    .brand small, .eyebrow { color: var(--muted); }
+    .brand small { font-size: 12px; }
+    main { padding: 42px 0 64px; }
+    .intro { display: flex; align-items: end; justify-content: space-between; gap: 18px; margin-bottom: 24px; }
+    .eyebrow { font-size: 11px; font-weight: 800; letter-spacing: .16em; text-transform: uppercase; }
+    h1 { margin: 8px 0 0; font-size: clamp(29px, 5vw, 42px); line-height: 1.1; letter-spacing: -.045em; }
+    h2 { margin: 0; font-size: 16px; letter-spacing: -.01em; }
+    p { color: var(--muted); margin: 7px 0 0; }
+    .badge { display: inline-flex; gap: 8px; align-items: center; color: var(--muted); font-size: 13px; }
+    .dot { width: 8px; height: 8px; border-radius: 50%; background: #778273; }
+    .dot.online { background: var(--green); box-shadow: 0 0 12px #b6f36a88; }
+    .grid { display: grid; grid-template-columns: repeat(12, 1fr); gap: 16px; }
+    .card { background: #191e19ed; border: 1px solid var(--line); border-radius: 16px; padding: 20px; }
+    .status-card { grid-column: span 4; min-height: 172px; }
+    .logs-card { grid-column: span 8; grid-row: span 2; min-height: 450px; }
+    .message-card { grid-column: span 4; }
+    .card-head { display: flex; justify-content: space-between; align-items: center; gap: 12px; }
+    .status-large { margin-top: 21px; font-size: 25px; font-weight: 720; letter-spacing: -.035em; }
+    .status-detail { color: var(--muted); font-size: 13px; margin-top: 3px; }
+    .actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 18px; }
+    .primary { color: #15200e; background: var(--green); border-color: var(--green); font-weight: 750; }
+    .danger { color: #ffd0d0; border-color: #743d3d; background: #351f20; }
+    .muted-state { color: var(--amber); }
+    .logs {
+      margin-top: 16px; height: 370px; overflow: auto; padding: 14px;
+      border: 1px solid #2a332a; border-radius: 11px; background: #101410;
+      color: #c5d0c1; font: 12px/1.65 "Cascadia Code", Consolas, monospace;
+      overflow-wrap: anywhere; white-space: pre-wrap;
+    }
+    .log-line { padding: 1px 0; border-bottom: 1px solid #ffffff08; }
+    .log-line.error { color: #ff9999; }
+    .log-line.warning { color: #f3cb72; }
+    .empty { color: #788273; }
+    .message-form { display: grid; gap: 11px; margin-top: 18px; }
+    textarea { min-height: 82px; resize: vertical; }
+    .queue { display: grid; gap: 8px; margin: 14px 0 0; padding: 0; list-style: none; }
+    .queue li { display: flex; justify-content: space-between; gap: 8px; color: var(--muted); font-size: 12px; }
+    .queue b { color: var(--text); font-weight: 550; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .queue span { flex: 0 0 auto; }
+    .notice { min-height: 20px; color: var(--muted); font-size: 13px; }
+    .notice.error { color: var(--red); }
+    .login {
+      width: min(430px, calc(100% - 36px)); margin: 8vh auto;
+      padding: 26px; border: 1px solid var(--line); border-radius: 18px;
+      background: var(--panel);
+    }
+    .login h1 { font-size: 29px; }
+    .login form { display: grid; gap: 14px; margin-top: 22px; }
+    .login .notice { margin-top: 10px; }
+    .foot { color: #788273; text-align: center; font-size: 12px; margin-top: 20px; }
+    [hidden] { display: none !important; }
+    @media (max-width: 760px) {
+      .status-card, .message-card { grid-column: span 6; }
+      .logs-card { grid-column: 1 / -1; grid-row: auto; }
+      .intro { align-items: start; flex-direction: column; }
+    }
+    @media (max-width: 520px) {
+      .wrap { width: min(100% - 24px, 1120px); }
+      header { padding: 17px 0; }
+      main { padding-top: 29px; }
+      .status-card, .message-card, .logs-card { grid-column: 1 / -1; }
+      .status-card { min-height: 150px; }
+      .logs { height: 310px; }
+    }
+  </style>
+</head>
+<body>
+  <section id="loginView" class="login" aria-labelledby="loginTitle">
+    <div class="brand">
+      <div class="mark" aria-hidden="true">ML</div>
+      <div><strong>ML Squad</strong><small>Private control room</small></div>
+    </div>
+    <h1 id="loginTitle">Sign in to your bot</h1>
+    <p>Connect to the control service running on your PC.</p>
+    <form id="loginForm">
+      <label>Control API HTTPS URL
+        <input id="apiUrl" type="url" placeholder="https://your-secure-tunnel.example" autocomplete="url" required>
+      </label>
+      <label>Admin username
+        <input id="username" autocomplete="username" required>
+      </label>
+      <label>Admin password
+        <input id="password" type="password" autocomplete="current-password" required>
+      </label>
+      <button class="primary" type="submit">Connect securely</button>
+    </form>
+    <div id="loginNotice" class="notice" role="status" aria-live="polite"></div>
+    <div class="foot">Credentials are sent only to the API URL you enter. Use HTTPS.</div>
+  </section>
+
+  <div id="dashboard" hidden>
+    <header class="wrap">
+      <div class="brand">
+        <div class="mark" aria-hidden="true">ML</div>
+        <div><strong>ML Squad</strong><small>Bot control room</small></div>
+      </div>
+      <button id="logoutButton" type="button">Sign out</button>
+    </header>
+    <main class="wrap">
+      <div class="intro">
+        <div>
+          <div class="eyebrow">Operations · private</div>
+          <h1>Control room</h1>
+          <p>Bot status, scheduled posts, and recent activity.</p>
+        </div>
+        <div id="connection" class="badge"><span class="dot"></span><span>Connecting</span></div>
+      </div>
+      <div class="grid">
+        <section class="card status-card">
+          <div class="card-head"><h2>Bot process</h2><span id="botDot" class="dot"></span></div>
+          <div id="botState" class="status-large">Checking…</div>
+          <div id="botDetail" class="status-detail">Waiting for control API</div>
+          <div class="actions">
+            <button id="startButton" class="primary" type="button">Start</button>
+            <button id="restartButton" type="button">Restart</button>
+            <button id="stopButton" class="danger" type="button">Stop</button>
+          </div>
+        </section>
+        <section class="card status-card">
+          <div class="card-head"><h2>Scheduled posts</h2><span id="muteState" class="badge">Checking…</span></div>
+          <div id="muteDetail" class="status-large">—</div>
+          <div class="status-detail">Only scheduled posts are affected. Replies and commands stay on.</div>
+          <div class="actions"><button id="muteButton" type="button">Mute posts</button></div>
+        </section>
+        <section class="card logs-card">
+          <div class="card-head">
+            <div><h2>Recent logs</h2><div class="status-detail">Refreshes every 4 seconds</div></div>
+            <button id="refreshButton" type="button">Refresh</button>
+          </div>
+          <div id="logs" class="logs" role="log" aria-live="polite" aria-relevant="additions text"></div>
+        </section>
+        <section class="card message-card">
+          <div class="card-head"><h2>Send to squad</h2></div>
+          <p>Queues a message for the bot to send in its selected group.</p>
+          <form id="messageForm" class="message-form">
+            <label>Message
+              <textarea id="messageText" maxlength="900" required placeholder="Type a message (max 900 characters)"></textarea>
+            </label>
+            <button class="primary" type="submit">Queue message</button>
+            <div id="messageNotice" class="notice" role="status" aria-live="polite"></div>
+          </form>
+          <ul id="queue" class="queue" aria-label="Recent manual messages"></ul>
+        </section>
+      </div>
+    </main>
+  </div>
+
+  <script>
+    (() => {
+      const byId = (id) => document.getElementById(id);
+      const loginView = byId("loginView");
+      const dashboard = byId("dashboard");
+      const loginNotice = byId("loginNotice");
+      const apiUrlField = byId("apiUrl");
+      let apiBase = localStorage.getItem("ml-control-api") || "";
+      let token = "";
+      let pollTimer = null;
+      apiUrlField.value = new URLSearchParams(location.search).get("api") || apiBase;
+
+      function notice(element, message, error = false) {
+        element.textContent = message;
+        element.classList.toggle("error", error);
+      }
+
+      async function request(path, options = {}) {
+        const response = await fetch(`${apiBase}${path}`, {
+          ...options,
+          headers: {
+            "Content-Type": "application/json",
+            ...(token ? { Authorization: `Bearer ${token}` } : {}),
+            ...(options.headers || {})
+          },
+          cache: "no-store",
+          mode: "cors"
+        });
+        const payload = await response.json().catch(() => ({}));
+        if (!response.ok) {
+          if (response.status === 401 && token) logout();
+          throw new Error(payload.error || `Request failed (${response.status})`);
+        }
+        return payload;
+      }
+
+      function showDashboard() {
+        loginView.hidden = true;
+        dashboard.hidden = false;
+        poll();
+        pollTimer = setInterval(poll, 4000);
+      }
+
+      function logout() {
+        if (token) {
+          request("/api/logout", { method: "POST", body: "{}" }).catch(() => {});
+        }
+        token = "";
+        clearInterval(pollTimer);
+        dashboard.hidden = true;
+        loginView.hidden = false;
+        byId("password").value = "";
+        notice(loginNotice, "Signed out.");
+      }
+
+      async function poll() {
+        try {
+          const state = await request("/api/status");
+          byId("connection").innerHTML = '<span class="dot online"></span><span>API connected</span>';
+          byId("botDot").classList.toggle("online", state.running);
+          byId("botState").textContent = state.running ? "Running" : "Stopped";
+          byId("botDetail").textContent = state.pid ? `Process ID ${state.pid}` : "No active bot process";
+          byId("muteState").textContent = state.muted ? "Muted" : "Active";
+          byId("muteState").classList.toggle("muted-state", state.muted);
+          byId("muteDetail").textContent = state.muted ? "Scheduled posts paused" : "Scheduled posts enabled";
+          byId("muteButton").textContent = state.muted ? "Unmute posts" : "Mute posts";
+          drawLogs(state.logs || []);
+          drawQueue(state.messages || []);
+        } catch (error) {
+          byId("connection").innerHTML = '<span class="dot"></span><span>API unavailable</span>';
+          notice(loginNotice, error.message, true);
+        }
+      }
+
+      function drawLogs(lines) {
+        const container = byId("logs");
+        const nearBottom = container.scrollHeight - container.scrollTop - container.clientHeight < 60;
+        container.replaceChildren();
+        if (!lines.length) {
+          const empty = document.createElement("div");
+          empty.className = "empty";
+          empty.textContent = "No log lines yet. Start the bot to see activity.";
+          container.append(empty);
+        } else {
+          for (const line of lines) {
+            const row = document.createElement("div");
+            row.className = "log-line";
+            if (/\b(error|critical|exception)\b/i.test(line)) row.classList.add("error");
+            else if (/\bwarning\b/i.test(line)) row.classList.add("warning");
+            row.textContent = line;
+            container.append(row);
+          }
+        }
+        if (nearBottom) container.scrollTop = container.scrollHeight;
+      }
+
+      function drawQueue(items) {
+        const list = byId("queue");
+        list.replaceChildren();
+        for (const item of items.slice(0, 5)) {
+          const row = document.createElement("li");
+          const text = document.createElement("b");
+          const status = document.createElement("span");
+          text.textContent = item.text;
+          status.textContent = item.status === "failed" ? "failed · retry?" : item.status;
+          if (item.error) status.title = item.error;
+          row.append(text, status);
+          if (item.status === "failed") {
+            const retry = document.createElement("button");
+            retry.type = "button";
+            retry.textContent = "Retry";
+            retry.addEventListener("click", async () => {
+              try {
+                await request("/api/message/retry", {
+                  method: "POST",
+                  body: JSON.stringify({ id: item.id })
+                });
+                await poll();
+              } catch (error) {
+                notice(byId("messageNotice"), error.message, true);
+              }
+            });
+            row.append(retry);
+          }
+          list.append(row);
+        }
+      }
+
+      byId("loginForm").addEventListener("submit", async (event) => {
+        event.preventDefault();
+        notice(loginNotice, "Connecting…");
+        try {
+          const entered = apiUrlField.value.trim().replace(/\/+$/, "");
+          if (!entered.startsWith("https://")) throw new Error("The control API must use HTTPS.");
+          apiBase = entered;
+          const result = await request("/api/login", {
+            method: "POST",
+            body: JSON.stringify({
+              username: byId("username").value,
+              password: byId("password").value
+            })
+          });
+          token = result.token;
+          localStorage.setItem("ml-control-api", apiBase);
+          byId("password").value = "";
+          showDashboard();
+        } catch (error) {
+          notice(loginNotice, error.message, true);
+        }
+      });
+
+      byId("logoutButton").addEventListener("click", logout);
+      byId("refreshButton").addEventListener("click", poll);
+      byId("muteButton").addEventListener("click", async () => {
+        const muted = byId("muteButton").textContent === "Mute posts";
+        try {
+          await request("/api/mute", { method: "POST", body: JSON.stringify({ muted }) });
+          await poll();
+        } catch (error) { notice(loginNotice, error.message, true); }
+      });
+      for (const action of ["start", "restart", "stop"]) {
+        byId(`${action}Button`).addEventListener("click", async () => {
+          if (action === "stop" && !confirm("Stop the Instagram bot?")) return;
+          try {
+            await request("/api/bot", { method: "POST", body: JSON.stringify({ action }) });
+            await poll();
+          } catch (error) { notice(loginNotice, error.message, true); }
+        });
+      }
+      byId("messageForm").addEventListener("submit", async (event) => {
+        event.preventDefault();
+        const text = byId("messageText").value.trim();
+        try {
+          await request("/api/message", { method: "POST", body: JSON.stringify({ text }) });
+          byId("messageText").value = "";
+          notice(byId("messageNotice"), "Queued; the bot will send it when online.");
+          await poll();
+        } catch (error) {
+          notice(byId("messageNotice"), error.message, true);
+        }
+      });
+    })();
+  </script>
+</body>
+</html>
