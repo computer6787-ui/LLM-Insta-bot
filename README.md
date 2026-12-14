@@ -34,12 +34,12 @@ Create or edit `.env` and configure:
 | `OPENAI_MODEL` | Yes | Model name accepted by the endpoint. |
 | `KLIPY_API_KEY` | For GIFs/automatic memes | KLIPY API key. |
 
-After adding the bot's Instagram account to the group, the first startup lists
-available group chats and asks you to choose one. That choice is saved in the
-local SQLite database and remains the target for automatic posts. The bot also
-polls up to 100 visible inbox threads: it replies to every new text DM, while
-other group chats require a mention, reply to the bot, or slash command. Each
-additional thread keeps its own history and command data in `data/inbox/`.
+After adding the bot's Instagram account to a group, the first startup
+automatically selects the first visible group for scheduled posts and saves the
+selection in its database. Set `INSTAGRAM_GROUP_ID` to select a different group.
+The bot also polls up to 100 visible inbox threads: it replies to every new text
+DM, while other group chats require a mention, reply to the bot, or slash
+command. Each additional thread keeps its own history and command data.
 
 `INSTAGRAM_POLL_SECONDS` defaults to 30 and cannot be less than 15. Inbox
 polling uses a random 25–35 second delay while idle and 7–10 seconds for three
@@ -80,11 +80,11 @@ the `.env` file itself.
 | `SUPABASE_DB_URL` | Supabase Postgres Transaction Pooler URI; keep it secret. |
 
 After deployment, open the service's `https://…onrender.com` URL and sign in.
-On the first start, the bot logs the visible group names and IDs, then exits
-because Render has no interactive terminal. Choose the correct group ID from
-the dashboard's recent logs, add it as `INSTAGRAM_GROUP_ID` in the Render
-environment, and redeploy. The ID must belong to a group visible to the bot
-account. The dashboard then starts with the bot process and shows its logs.
+On the first start, the bot automatically chooses the first visible group and
+logs the available group IDs. To target a different group for scheduled posts,
+set `INSTAGRAM_GROUP_ID` to the actual ID (not the list position) in Render and
+redeploy. An invalid configured ID falls back to the first visible group.
+Replies in other visible groups still require a mention, reply, or command.
 
 The free Render service sleeps after 15 minutes without inbound traffic and
 loses its local logs/session file on spin-down. The Instagram session cookie is
@@ -203,15 +203,15 @@ Unknown commands return a short `/help` hint.
 
 ## Docker
 
-The Docker image uses Python 3.12 and the pinned dependency constraints. On the
-first start, use an attached terminal so you can choose the group:
+The Docker image uses Python 3.12 and the pinned dependency constraints. The
+bot automatically selects the first visible group unless `INSTAGRAM_GROUP_ID`
+is configured:
 
 ```powershell
 docker compose up --build bot
 ```
 
-After selecting the group, stop with Ctrl+C; the selection is saved. Subsequent
-starts can run detached:
+The selection is saved in `data/`. Subsequent starts can run detached:
 
 ```powershell
 docker compose up -d

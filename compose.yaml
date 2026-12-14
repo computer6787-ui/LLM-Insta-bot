@@ -12,6 +12,7 @@ services:
         APP_GID: ${BOT_GID:-1000}
     image: llm-discord-bot:local
     container_name: llm-discord-bot
+    command: ["python", "main.py"]
     restart: unless-stopped
     init: true
     stdin_open: true

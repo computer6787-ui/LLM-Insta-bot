@@ -80,20 +80,32 @@ class InstagramClient:
         self._require_login()
         configured_id = self.config.instagram_group_id
         if configured_id:
-            thread_id = self._parse_thread_id(configured_id)
             try:
-                thread = await self._call(self.cl.direct_thread, thread_id, amount=1)
-            except DirectThreadNotFound as error:
-                raise RuntimeError(
-                    "INSTAGRAM_GROUP_ID does not identify a group visible to this account."
-                ) from error
-            if not thread.is_group:
-                raise RuntimeError("INSTAGRAM_GROUP_ID identifies a conversation, not a group.")
-            self._thread_id = thread_id
-            self._thread_is_group[thread_id] = True
-            store.set_state("instagram_thread_id", str(thread_id))
-            logging.info("Using configured Instagram group id=%s.", thread_id)
-            return
+                thread_id = self._parse_thread_id(configured_id)
+            except RuntimeError:
+                logging.warning(
+                    "INSTAGRAM_GROUP_ID=%r is invalid; choosing a visible group instead.",
+                    configured_id,
+                )
+            else:
+                try:
+                    thread = await self._call(self.cl.direct_thread, thread_id, amount=1)
+                except DirectThreadNotFound:
+                    logging.warning(
+                        "Configured Instagram group id=%s is unavailable; choosing a visible group instead.",
+                        thread_id,
+                    )
+                else:
+                    if thread.is_group:
+                        self._thread_id = thread_id
+                        self._thread_is_group[thread_id] = True
+                        store.set_state("instagram_thread_id", str(thread_id))
+                        logging.info("Using configured Instagram group id=%s.", thread_id)
+                        return
+                    logging.warning(
+                        "Configured Instagram thread id=%s is not a group; choosing a visible group instead.",
+                        thread_id,
+                    )
 
         saved_id = store.get_state("instagram_thread_id", "") or ""
         if saved_id:
@@ -118,44 +130,25 @@ class InstagramClient:
         groups = [thread for thread in threads if thread.is_group]
         if not groups:
             raise RuntimeError(
-                "No Instagram group chats are visible. Add the bot account to the group, then restart."
+                "No Instagram group chats are visible. Add the bot account to a group, then restart."
             )
 
-        print("Select the private Instagram group for this bot:")
-        for index, thread in enumerate(groups, start=1):
+        for thread in groups:
             title = (thread.thread_title or "").strip() or "Unnamed group"
             thread_id = self._parse_thread_id(thread.id)
-            usernames = [
-                user.username or str(user.pk)
-                for user in thread.users
-            ]
-            line = (
-                f"{index}. {title} (id={thread_id}, {len(usernames)} members: "
-                f"{', '.join(usernames)})"
-            )
-            print(line)
-            logging.info("Available Instagram group: %s", line)
+            logging.info("Available Instagram group: title=%r id=%s", title, thread_id)
 
-        while True:
-            try:
-                choice = await asyncio.to_thread(input, "Group number (or q to quit): ")
-            except EOFError as error:
-                raise RuntimeError(
-                    "Group selection needs an interactive terminal on first startup."
-                ) from error
-            choice = choice.strip()
-            if choice.casefold() in {"q", "quit"}:
-                raise RuntimeError("No Instagram group was selected.")
-            if not choice.isdigit() or not 1 <= int(choice) <= len(groups):
-                print(f"Enter a number from 1 to {len(groups)}, or q to quit.")
-                continue
-
-            selected = groups[int(choice) - 1]
-            self._thread_id = self._parse_thread_id(selected.id)
-            self._thread_is_group[self._thread_id] = True
-            store.set_state("instagram_thread_id", str(self._thread_id))
-            logging.info("Instagram group selection saved locally.")
-            return
+        selected = groups[0]
+        self._thread_id = self._parse_thread_id(selected.id)
+        self._thread_is_group[self._thread_id] = True
+        store.set_state("instagram_thread_id", str(self._thread_id))
+        title = (selected.thread_title or "").strip() or "Unnamed group"
+        logging.info(
+            "Automatically selected first visible Instagram group: title=%r id=%s. "
+            "Set INSTAGRAM_GROUP_ID to select another group.",
+            title,
+            self._thread_id,
+        )
 
     async def fetch_messages(self) -> list[GroupMessage]:
         self._require_login()

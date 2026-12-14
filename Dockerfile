@@ -1,5 +1,4 @@
-# Instagram ML hangout bot. compose.yaml runs this image with the bot's .env, data and logs mounted
-# from the checkout; see "Run with Docker" in the README.
+# Render runs the control server by default. compose.yaml overrides this to run the bot directly.
 FROM python:3.12-slim-bookworm
 
 LABEL org.opencontainers.image.title="ml-instagram-hangout-bot" \
@@ -34,4 +33,4 @@ RUN pip install -r requirements.txt -c requirements.lock
 COPY --chown=bot:bot . .
 
 USER bot
-CMD ["python", "main.py"]
+CMD ["python", "control_server.py"]

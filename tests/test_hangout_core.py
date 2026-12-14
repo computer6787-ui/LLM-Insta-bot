@@ -285,8 +285,7 @@ class HangoutCoreTests(unittest.TestCase):
                 adapter = InstagramClient(self.make_settings(session_file), client)
                 adapter.logged_in = True
 
-                with patch("builtins.input", return_value="1"):
-                    await adapter.select_group(store)
+                await adapter.select_group(store)
 
                 self.assertEqual(adapter.thread_id, 987654)
                 self.assertEqual(store.get_state("instagram_thread_id"), "987654")
@@ -561,7 +560,7 @@ class HangoutCoreTests(unittest.TestCase):
 
         asyncio.run(run())
 
-    def test_group_picker_reports_no_groups_and_noninteractive_terminal(self):
+    def test_group_picker_reports_no_groups_and_automatically_selects_first_group(self):
         async def run():
             with TemporaryDirectory() as temp_dir:
                 session_file = Path(temp_dir) / "instagram_session.json"
@@ -580,9 +579,8 @@ class HangoutCoreTests(unittest.TestCase):
                         users=[],
                     )
                 ]
-                with patch("builtins.input", side_effect=EOFError):
-                    with self.assertRaisesRegex(RuntimeError, "interactive terminal"):
-                        await adapter.select_group(store)
+                await adapter.select_group(store)
+                self.assertEqual(adapter.thread_id, 987654)
 
         asyncio.run(run())
 
@@ -603,6 +601,34 @@ class HangoutCoreTests(unittest.TestCase):
                 with patch("builtins.input", side_effect=AssertionError("must not prompt")):
                     await adapter.select_group(store)
 
+                self.assertEqual(adapter.thread_id, 987654)
+                self.assertEqual(store.get_state("instagram_thread_id"), "987654")
+
+        asyncio.run(run())
+
+    def test_group_picker_falls_back_when_configured_group_is_invalid(self):
+        async def run():
+            with TemporaryDirectory() as temp_dir:
+                session_file = Path(temp_dir) / "instagram_session.json"
+                store = HangoutStore(Path(temp_dir) / "hangout.sqlite3")
+                group = SimpleNamespace(
+                    id="987654",
+                    is_group=True,
+                    thread_title="ML Squad",
+                    users=[],
+                )
+                client = FakeInstagramClient()
+                client.available_threads = [group]
+                adapter = InstagramClient(
+                    self.make_settings(session_file, instagram_group_id="1"),
+                    client,
+                )
+                adapter.logged_in = True
+
+                with self.assertLogs(level=logging.WARNING) as captured:
+                    await adapter.select_group(store)
+
+                self.assertIn("choosing a visible group instead", captured.output[0])
                 self.assertEqual(adapter.thread_id, 987654)
                 self.assertEqual(store.get_state("instagram_thread_id"), "987654")
 
