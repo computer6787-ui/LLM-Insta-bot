@@ -1,0 +1,36 @@
+services:
+  - type: web
+    name: ml-instagram-hangout
+    runtime: docker
+    plan: starter
+    dockerCommand: python control_server.py
+    healthCheckPath: /healthz
+    disk:
+      name: bot-data
+      mountPath: /var/data
+      sizeGB: 1
+    envVars:
+      - key: PYTHONUNBUFFERED
+        value: "1"
+      - key: INSTAGRAM_SESSIONID
+        sync: false
+      - key: OPENAI_API_BASE
+        sync: false
+      - key: OPENAI_API_KEY
+        sync: false
+      - key: OPENAI_MODEL
+        sync: false
+      - key: KLIPY_API_KEY
+        sync: false
+      - key: CONTROL_ADMIN_USERNAME
+        sync: false
+      - key: CONTROL_ADMIN_PASSWORD
+        sync: false
+      - key: BOT_DATABASE_PATH
+        value: /var/data/hangout.sqlite3
+      - key: INSTAGRAM_SESSION_FILE
+        value: /var/data/instagram_session.json
+      - key: LOG_DIR
+        value: /var/data/logs
+      - key: LOG_FILE
+        value: bot.log

@@ -234,6 +234,15 @@ class ControlPanelTests(unittest.TestCase):
         self.assertEqual(raised.exception.code, 403)
         raised.exception.close()
 
+    def test_dashboard_and_health_check_are_public_same_origin_routes(self):
+        with urlopen(f"{self.base_url}/", timeout=3) as response:
+            self.assertEqual(response.status, 200)
+            self.assertIn(b"Sign in to your hosted Instagram bot", response.read())
+
+        with urlopen(f"{self.base_url}/healthz", timeout=3) as response:
+            self.assertEqual(response.status, 200)
+            self.assertEqual(response.read(), b"ok")
+
 
 if __name__ == "__main__":
     unittest.main()

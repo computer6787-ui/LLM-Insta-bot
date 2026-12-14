@@ -78,6 +78,23 @@ class InstagramClient:
 
     async def select_group(self, store: HangoutStore) -> None:
         self._require_login()
+        configured_id = self.config.instagram_group_id
+        if configured_id:
+            thread_id = self._parse_thread_id(configured_id)
+            try:
+                thread = await self._call(self.cl.direct_thread, thread_id, amount=1)
+            except DirectThreadNotFound as error:
+                raise RuntimeError(
+                    "INSTAGRAM_GROUP_ID does not identify a group visible to this account."
+                ) from error
+            if not thread.is_group:
+                raise RuntimeError("INSTAGRAM_GROUP_ID identifies a conversation, not a group.")
+            self._thread_id = thread_id
+            self._thread_is_group[thread_id] = True
+            store.set_state("instagram_thread_id", str(thread_id))
+            logging.info("Using configured Instagram group id=%s.", thread_id)
+            return
+
         saved_id = store.get_state("instagram_thread_id", "") or ""
         if saved_id:
             try:
@@ -107,11 +124,17 @@ class InstagramClient:
         print("Select the private Instagram group for this bot:")
         for index, thread in enumerate(groups, start=1):
             title = (thread.thread_title or "").strip() or "Unnamed group"
+            thread_id = self._parse_thread_id(thread.id)
             usernames = [
                 user.username or str(user.pk)
                 for user in thread.users
             ]
-            print(f"{index}. {title} ({len(usernames)} members: {', '.join(usernames)})")
+            line = (
+                f"{index}. {title} (id={thread_id}, {len(usernames)} members: "
+                f"{', '.join(usernames)})"
+            )
+            print(line)
+            logging.info("Available Instagram group: %s", line)
 
         while True:
             try:

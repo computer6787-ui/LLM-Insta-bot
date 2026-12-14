@@ -49,48 +49,43 @@ be disabled with `AUTO_POSTS_ENABLED=false`. YouTube clips default to at most
 5 minutes, 480p, and 20 MiB; change the limits with
 `YOUTUBE_MAX_DURATION_SECONDS` and `YOUTUBE_MAX_FILE_BYTES`.
 
-## Web control panel (Vercel + Windows bot)
+## Render hosting
 
-The dashboard is a static page in `web/` and can be deployed to Vercel with
-`web` as the project root. Instagram and its session stay on your Windows PC;
-Vercel cannot run the always-on bot or read its local logs. The local control
-service supervises the bot and exposes authenticated status, logs, schedule
-mute, and queued group messages.
+The Render Blueprint in `render.yaml` creates one Docker Web Service for the
+bot, authenticated control API, and dashboard. It also attaches a persistent
+disk at `/var/data` for the Instagram session, SQLite databases, and logs.
+Deploy it from Render by creating a Blueprint Instance for this repository.
+The Blueprint uses a paid Starter service and a 1 GB disk; a free, sleeping
+service is not suitable for an always-on Instagram poller.
 
-Add these values to your local `.env` (choose your own strong admin password;
-never commit or share it):
+Enter these values when Render prompts for the Blueprint's unsynced variables.
+Use the values from your existing local `.env` for the Instagram session and
+AI endpoint; do not upload or copy the `.env` file itself.
 
-```dotenv
-CONTROL_ADMIN_USERNAME=your-admin-name
-CONTROL_ADMIN_PASSWORD=use-a-long-unique-password
-CONTROL_PANEL_ORIGIN=https://your-dashboard.vercel.app
-CONTROL_SERVER_PORT=8765
-```
+| Render variable | Purpose |
+| --- | --- |
+| `INSTAGRAM_SESSIONID` | Instagram session cookie; treat as a password. |
+| `OPENAI_API_BASE` | OpenAI-compatible API base URL. |
+| `OPENAI_API_KEY` | API key for that endpoint. |
+| `OPENAI_MODEL` | Model name accepted by that endpoint. |
+| `KLIPY_API_KEY` | Optional; enables GIFs and automatic memes. |
+| `CONTROL_ADMIN_USERNAME` | Username for the private dashboard. |
+| `CONTROL_ADMIN_PASSWORD` | Unique password, at least 12 characters. |
 
-Set `CONTROL_PANEL_ORIGIN` to the exact HTTPS origin shown by Vercel, without a
-path. For a stable custom domain, use that domain instead. Keep the API bound
-to localhost: the dashboard needs a secure HTTPS tunnel from a stable API
-hostname to `http://127.0.0.1:8765` on your PC. Configure that tunnel yourself
-(for example, Cloudflare Tunnel); do not port-forward the control port directly
-to the internet. Use the resulting API hostname in the dashboard login form.
-The API rejects other browser origins and requires an admin login.
+After deployment, open the service's `https://…onrender.com` URL and sign in.
+On the first start, the bot logs the visible group names and IDs, then exits
+because Render has no interactive terminal. Choose the correct group ID from
+the dashboard's recent logs, add it as `INSTAGRAM_GROUP_ID` in the Render
+environment, and redeploy. The ID must belong to a group visible to the bot
+account. The dashboard then starts with the bot process and shows its logs.
 
-If this is the bot's first startup, run `.\venv\Scripts\python.exe main.py`
-once in a terminal to select the Instagram group and save the session. Then
-stop that process and start the supervisor, which launches and controls the
-bot (do not run a separate `main.py` at the same time):
-
-```powershell
-.\venv\Scripts\python.exe control_server.py
-```
-
-Keep that process and your PC online for the dashboard to work. Use the panel
-to start/stop/restart the bot, mute/unmute scheduled posts, view recent logs,
-and queue a message to the selected group. `/mute` and `/unmute` are not chat
-commands; scheduled-post controls are available only in the authenticated
-panel. The dashboard does not display `.env` or Instagram session data.
-If the bot stops during a manual send, the panel marks delivery as uncertain;
-retrying may send a duplicate if Instagram accepted the message before shutdown.
+Keep the Render disk attached: deleting it loses the saved session, selected
+group, chat history, and control-message queue. Instagram may still require
+manual verification or reject an unofficial client session. The dashboard
+uses the same HTTPS origin as the API, so no tunnel or `CONTROL_PANEL_ORIGIN`
+setting is needed. Use the authenticated panel to start/stop/restart the bot,
+mute/unmute scheduled posts, view logs, and queue a message. `/mute` and
+`/unmute` are not chat commands.
 
 Run the AI brain in the terminal first:
 

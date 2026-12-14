@@ -92,7 +92,7 @@ class FakeStore:
 
 class HangoutCoreTests(unittest.TestCase):
     @staticmethod
-    def make_settings(session_file, session_id=""):
+    def make_settings(session_file, session_id="", instagram_group_id=""):
         return HangoutSettings(
             session_id=session_id,
             session_file=session_file,
@@ -104,6 +104,7 @@ class HangoutCoreTests(unittest.TestCase):
             klipy_api_key="",
             youtube_max_duration_seconds=300,
             youtube_max_file_bytes=20 * 1024 * 1024,
+            instagram_group_id=instagram_group_id,
         )
 
     @classmethod
@@ -117,6 +118,22 @@ class HangoutCoreTests(unittest.TestCase):
             HEROES_FILE,
         )
         return HangoutApp(cls.make_settings(session_file), ai_settings)
+
+    def test_settings_allow_session_and_database_paths_on_persistent_storage(self):
+        with TemporaryDirectory() as temp_dir:
+            session_file = Path(temp_dir) / "persisted-session.json"
+            database_path = Path(temp_dir) / "persisted-hangout.sqlite3"
+            with patch.dict(
+                os.environ,
+                {
+                    "INSTAGRAM_SESSION_FILE": str(session_file),
+                    "BOT_DATABASE_PATH": str(database_path),
+                },
+            ):
+                settings = HangoutSettings.from_env()
+
+            self.assertEqual(settings.session_file, session_file)
+            self.assertEqual(settings.database_path, database_path)
 
     def test_inbox_poll_delay_speeds_up_after_human_activity(self):
         with patch("bot.mobile_hangout.app.random.uniform", return_value=8.5) as uniform:
@@ -523,6 +540,28 @@ class HangoutCoreTests(unittest.TestCase):
                 with patch("builtins.input", side_effect=EOFError):
                     with self.assertRaisesRegex(RuntimeError, "interactive terminal"):
                         await adapter.select_group(store)
+
+        asyncio.run(run())
+
+    def test_group_picker_uses_configured_group_without_terminal_input(self):
+        async def run():
+            with TemporaryDirectory() as temp_dir:
+                session_file = Path(temp_dir) / "instagram_session.json"
+                store = HangoutStore(Path(temp_dir) / "hangout.sqlite3")
+                group = SimpleNamespace(id="987654", is_group=True)
+                client = FakeInstagramClient()
+                client.known_threads["987654"] = group
+                adapter = InstagramClient(
+                    self.make_settings(session_file, instagram_group_id="987654"),
+                    client,
+                )
+                adapter.logged_in = True
+
+                with patch("builtins.input", side_effect=AssertionError("must not prompt")):
+                    await adapter.select_group(store)
+
+                self.assertEqual(adapter.thread_id, 987654)
+                self.assertEqual(store.get_state("instagram_thread_id"), "987654")
 
         asyncio.run(run())
 

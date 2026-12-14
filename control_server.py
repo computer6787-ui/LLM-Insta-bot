@@ -114,17 +114,18 @@ class ControlApplication:
             )
         if len(password) < 12:
             raise ValueError("CONTROL_ADMIN_PASSWORD must be at least 12 characters.")
-        parsed_origin = urlsplit(origin)
-        if (
-            parsed_origin.scheme != "https"
-            or not parsed_origin.netloc
-            or parsed_origin.path
-            or parsed_origin.query
-            or parsed_origin.fragment
-        ):
-            raise ValueError(
-                "Set CONTROL_PANEL_ORIGIN to the exact HTTPS Vercel dashboard origin."
-            )
+        if origin:
+            parsed_origin = urlsplit(origin)
+            if (
+                parsed_origin.scheme != "https"
+                or not parsed_origin.netloc
+                or parsed_origin.path
+                or parsed_origin.query
+                or parsed_origin.fragment
+            ):
+                raise ValueError(
+                    "If set, CONTROL_PANEL_ORIGIN must be the exact HTTPS dashboard origin."
+                )
         settings = HangoutSettings.from_env()
         log_dir = Path(os.getenv("LOG_DIR", "logs"))
         if not log_dir.is_absolute():
@@ -331,7 +332,18 @@ def make_handler(app: ControlApplication):
             self._json(404, {"error": "Not found."})
 
         def do_GET(self) -> None:
-            if urlsplit(self.path).path != "/api/status":
+            path = urlsplit(self.path).path
+            if path == "/healthz":
+                body = b"ok"
+                self._headers(200, len(body), "text/plain; charset=utf-8")
+                self.wfile.write(body)
+                return
+            if path in {"/", "/index.html"}:
+                body = (ROOT / "web" / "index.html").read_bytes()
+                self._headers(200, len(body), "text/html; charset=utf-8")
+                self.wfile.write(body)
+                return
+            if path != "/api/status":
                 self._json(404, {"error": "Not found."})
                 return
             if self._authorized():
@@ -346,11 +358,11 @@ def main() -> None:
         format="%(asctime)s - %(levelname)s - %(message)s",
     )
     app = ControlApplication.from_env()
-    port = int(os.getenv("CONTROL_SERVER_PORT", "8765"))
-    server = ThreadingHTTPServer(("127.0.0.1", port), make_handler(app))
+    port = int(os.getenv("PORT", os.getenv("CONTROL_SERVER_PORT", "8765")))
+    server = ThreadingHTTPServer(("0.0.0.0", port), make_handler(app))
     server.daemon_threads = True
     app.supervisor.start()
-    logging.info("Control API listening on 127.0.0.1:%s.", port)
+    logging.info("Control dashboard and API listening on port %s.", port)
     try:
         server.serve_forever()
     except KeyboardInterrupt:
