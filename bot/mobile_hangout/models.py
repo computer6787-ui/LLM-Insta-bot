@@ -18,11 +18,4 @@ class GroupMessage:
     replies_to_bot: bool
     thread_id: int = 0
     is_group: bool = True
-
-
-@dataclass(frozen=True)
-class InboxThread:
-    thread_id: int
-    is_group: bool
-    members: list[Member]
-    messages: list[GroupMessage]
+    username: str = ""

@@ -3,6 +3,11 @@ import logging
 import random
 from datetime import datetime, timedelta, timezone
 
+import aiofiles
+import aiofiles.ospath
+
+from bot.instagram_client import InstagramChallengeError, InstagramSendOutcomeUnknown
+
 from .ai_brain import DHAKA_TZ
 from .media import MediaError
 
@@ -128,10 +133,12 @@ class HangoutScheduler:
             try:
                 if (
                     self.app.settings.automatic_posts_enabled
-                    and not self._is_muted(now)
+                    and not await self._is_muted(now)
                 ):
                     await self._send_fixed_post_if_due(now)
             except asyncio.CancelledError:
+                raise
+            except InstagramChallengeError:
                 raise
             except Exception:
                 logging.exception("Fixed-post scheduler failed; will retry on its next poll.")
@@ -143,6 +150,8 @@ class HangoutScheduler:
             try:
                 await self._tick(now)
             except asyncio.CancelledError:
+                raise
+            except InstagramChallengeError:
                 raise
             except Exception:
                 logging.exception("Scheduler tick failed; will retry on its next poll.")
@@ -156,31 +165,43 @@ class HangoutScheduler:
 
         slot_key = f"fixed_post_sent_{local_now.hour:02d}"
         post_date = local_now.date().isoformat()
-        if self.app.store.get_state(slot_key, "") == post_date:
+        recorded_state = await self.app.store.get_state(slot_key, "")
+        if recorded_state in {post_date, f"unknown:{post_date}"}:
             return
 
-        await self.app.send_text(random.choice(messages))
-        self.app.store.set_state(slot_key, post_date)
+        try:
+            await self.app.send_text(random.choice(messages))
+        except InstagramSendOutcomeUnknown:
+            await self.app.store.set_state(slot_key, f"unknown:{post_date}")
+            raise
+        await self.app.store.set_state(slot_key, post_date)
 
     async def _tick(self, now: datetime) -> None:
         if not self.app.settings.automatic_posts_enabled:
             return
-        if self._is_muted(now):
+        if await self._is_muted(now):
             return
         await self._send_squad_reminder(now)
         await self._send_auto_post_if_due(now)
 
-    def note_human_message(self, sent_at: str) -> None:
-        waiting_since = self.app.store.get_state("auto_waiting_since", "")
+    async def note_human_message(self, sent_at: str) -> None:
+        waiting_since = await self.app.store.get_state("auto_waiting_since", "")
         if not waiting_since or sent_at <= waiting_since:
             return
-        self.app.store.set_state("auto_waiting_since", "")
-        self.app.store.set_state("auto_ignored_posts", "0")
+        await self.app.store.set_state("auto_waiting_since", "")
+        await self.app.store.set_state("auto_ignored_posts", "0")
         next_time = next_random_slot(datetime.now(DHAKA_TZ), 1)
-        self.app.store.set_state("auto_next_at", next_time.astimezone(timezone.utc).isoformat())
+        await self.app.store.set_state(
+            "auto_next_at",
+            next_time.astimezone(timezone.utc).isoformat(),
+        )
 
-    def _is_muted(self, now: datetime) -> bool:
-        muted_until = self.app.store.get_state("auto_muted_until", "")
+    async def _is_muted(self, now: datetime) -> bool:
+        path = self.app.settings.database_path.parent / "auto_muted_until.txt"
+        if not await aiofiles.ospath.exists(str(path)):
+            return False
+        async with aiofiles.open(path, "r", encoding="utf-8") as file:
+            muted_until = (await file.read()).strip()
         if not muted_until:
             return False
         if muted_until == "permanent":
@@ -188,42 +209,51 @@ class HangoutScheduler:
         try:
             return datetime.fromisoformat(muted_until) > now.astimezone(timezone.utc)
         except ValueError:
-            logging.error("Ignoring invalid auto_muted_until value in persistent state.")
-            self.app.store.set_state("auto_muted_until", "")
+            logging.error("Ignoring invalid auto_muted_until value in local state.")
+            async with aiofiles.open(path, "w", encoding="utf-8") as file:
+                await file.write("")
             return False
 
     async def _send_squad_reminder(self, now: datetime) -> None:
         current_utc = now.astimezone(timezone.utc)
         for thread_id, store in self.app.thread_stores.items():
-            squad = store.latest_squad()
+            squad = await store.latest_squad()
             if not squad:
                 continue
             squad_id = str(squad["id"])
-            if store.get_state("reminded_squad_id", "") == squad_id:
+            reminder_state = await store.get_state("reminded_squad_id", "")
+            if reminder_state in {squad_id, f"unknown:{squad_id}"}:
                 continue
             starts_at = datetime.fromisoformat(str(squad["starts_at"]))
             if current_utc < starts_at - timedelta(minutes=10) or current_utc >= starts_at:
                 continue
-            participants = store.squad_members(int(squad_id))
+            participants = await store.squad_members(int(squad_id))
             lineup = ", ".join(
                 f"{name} ({role})" for name, role, _ in participants
             ) or "No roles locked yet"
-            await self.app.send_text(
-                f"Squad reminder: we're up at "
-                f"{starts_at.astimezone(DHAKA_TZ):%I:%M %p} Dhaka. Lineup: {lineup}.",
-                thread_id=thread_id,
-            )
-            store.set_state("reminded_squad_id", squad_id)
+            try:
+                await self.app.send_text(
+                    f"Squad reminder: we're up at "
+                    f"{starts_at.astimezone(DHAKA_TZ):%I:%M %p} Dhaka. Lineup: {lineup}.",
+                    thread_id=thread_id,
+                )
+            except InstagramSendOutcomeUnknown:
+                await store.set_state("reminded_squad_id", f"unknown:{squad_id}")
+                raise
+            await store.set_state("reminded_squad_id", squad_id)
 
     async def _send_auto_post_if_due(self, now: datetime) -> None:
         local_now = now.astimezone(DHAKA_TZ)
         if not (6 <= local_now.hour <= 23 or local_now.hour == 0):
             next_time = next_random_slot(local_now, 1)
-            self.app.store.set_state("auto_next_at", next_time.astimezone(timezone.utc).isoformat())
+            await self.app.store.set_state(
+                "auto_next_at",
+                next_time.astimezone(timezone.utc).isoformat(),
+            )
             return
 
         now_utc = now.astimezone(timezone.utc)
-        stored_next = self.app.store.get_state("auto_next_at", "")
+        stored_next = await self.app.store.get_state("auto_next_at", "")
         try:
             next_time = datetime.fromisoformat(stored_next) if stored_next else None
         except ValueError:
@@ -231,39 +261,48 @@ class HangoutScheduler:
             next_time = None
         if next_time is None:
             next_time = next_random_slot(now, 1)
-            self.app.store.set_state("auto_next_at", next_time.astimezone(timezone.utc).isoformat())
+            await self.app.store.set_state(
+                "auto_next_at",
+                next_time.astimezone(timezone.utc).isoformat(),
+            )
             return
         if now_utc < next_time:
             return
 
-        waiting_since = self.app.store.get_state("auto_waiting_since", "")
-        ignored = int(self.app.store.get_state("auto_ignored_posts", "0") or "0")
+        waiting_since = await self.app.store.get_state("auto_waiting_since", "")
+        ignored = int(await self.app.store.get_state("auto_ignored_posts", "0") or "0")
         if waiting_since:
             ignored += 1
-            self.app.store.set_state("auto_ignored_posts", str(ignored))
-            self.app.store.set_state("auto_waiting_since", "")
+            await self.app.store.set_state("auto_ignored_posts", str(ignored))
+            await self.app.store.set_state("auto_waiting_since", "")
         interval = 3 if ignored >= 2 else 1
         next_time = next_random_slot(now, interval)
-        self.app.store.set_state("auto_next_at", next_time.astimezone(timezone.utc).isoformat())
+        await self.app.store.set_state(
+            "auto_next_at",
+            next_time.astimezone(timezone.utc).isoformat(),
+        )
 
         try:
-            await self._make_auto_post(now)
+            if not await self._make_auto_post(now):
+                return
         except MediaError as error:
             logging.warning("Automatic KLIPY media unavailable: %s", error)
             await self.app.send_text("Quick ML topic: what's your best role for tonight's squad?")
-        self.app.store.set_state("auto_waiting_since", now_utc.isoformat())
+        await self.app.store.set_state("auto_waiting_since", now_utc.isoformat())
 
-    async def _make_auto_post(self, now: datetime) -> None:
-        member = self.app.store.next_tag_member()
+    async def _make_auto_post(self, now: datetime) -> bool:
+        member = await self.app.store.next_tag_member()
         if member and random.random() < 0.5:
             line = await self.app.brain.reply(
                 member.username,
                 f"Write one short, time-appropriate Banglish squad greeting for @{member.username}. "
                 f"Current Dhaka time is {now:%I:%M %p}. Invite them to play Mobile Legends.",
-                self.app.store.recent_chat(),
+                await self.app.store.recent_chat(),
                 now=now,
                 allow_search=False,
             )
+            if line is None:
+                return False
             daypart = "morning" if 6 <= now.hour < 12 else "evening" if now.hour < 21 else "night"
             gif = await self.app.klipy.find_new_gif(f"Mobile Legends {daypart} meme")
             await self.app.send_text(f"@{member.username} {line}")
@@ -271,14 +310,17 @@ class HangoutScheduler:
                 await self.app.send_gif(gif)
             except MediaError as error:
                 logging.warning("Automatic KLIPY media unavailable: %s", error)
-            return
+            return True
 
         topic = await self.app.brain.reply(
             "squad",
             "Suggest one short, fun Mobile Legends topic for the group to discuss. "
-            "Do not state hero or patch facts unless they are present in heroes.json.",
-            self.app.store.recent_chat(),
+            "Do not state hero or patch facts unless they are present in the provided hero data.",
+            await self.app.store.recent_chat(),
             now=now,
             allow_search=False,
         )
+        if topic is None:
+            return False
         await self.app.send_text(topic)
+        return True

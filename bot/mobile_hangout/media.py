@@ -1,6 +1,5 @@
 import asyncio
 import logging
-import tempfile
 from dataclasses import dataclass
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
@@ -8,6 +7,9 @@ from typing import TypedDict
 from urllib.parse import quote, urlsplit
 
 import aiohttp
+import aiofiles
+import aiofiles.os
+import aiofiles.tempfile
 from yt_dlp import YoutubeDL
 from yt_dlp.utils import DownloadError
 
@@ -54,7 +56,7 @@ class KlipyService:
         if not self.api_key:
             raise MediaError("Set KLIPY_API_KEY in .env to enable /gif and automatic memes.")
         since = (datetime.now(timezone.utc) - timedelta(days=7)).isoformat()
-        recently_used = self.store.recent_gif_ids(since)
+        recently_used = await self.store.recent_gif_ids(since)
         endpoint = f"{KLIPY_API_BASE}/api/v1/{quote(self.api_key, safe='')}/gifs/search"
         timeout = aiohttp.ClientTimeout(total=15)
         try:
@@ -134,8 +136,9 @@ class KlipyService:
                         chunks.append(chunk)
             if not chunks:
                 raise MediaError("KLIPY returned an empty animation video.")
-            destination.parent.mkdir(parents=True, exist_ok=True)
-            destination.write_bytes(b"".join(chunks))
+            await aiofiles.os.makedirs(str(destination.parent), exist_ok=True)
+            async with aiofiles.open(destination, "wb") as file:
+                await file.write(b"".join(chunks))
         except MediaError:
             raise
         except (aiohttp.ClientError, asyncio.TimeoutError, OSError, ValueError) as error:
@@ -177,7 +180,9 @@ class YouTubeService:
         if not self._is_allowed_url(url):
             await self._send_text(app, "Use a public HTTPS YouTube link.", thread_id)
             return
-        with tempfile.TemporaryDirectory(prefix="ml-hangout-video-") as temp_dir:
+        async with aiofiles.tempfile.TemporaryDirectory(
+            prefix="ml-hangout-video-",
+        ) as temp_dir:
             try:
                 path = await asyncio.to_thread(self._download_if_small, url, Path(temp_dir))
             except DownloadError as error:

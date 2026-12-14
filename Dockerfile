@@ -4,9 +4,9 @@ FROM python:3.12-slim-bookworm
 LABEL org.opencontainers.image.title="ml-instagram-hangout-bot" \
       org.opencontainers.image.source="https://github.com/computer6787-ui/LLM-Insta-bot"
 
-# ffmpeg/ffprobe handle audio and video attachments; Tesseract does OCR for text-only models.
+# ffmpeg/ffprobe merge downloaded video and audio streams.
 RUN apt-get update \
- && apt-get install -y --no-install-recommends ffmpeg tesseract-ocr ca-certificates \
+ && apt-get install -y --no-install-recommends ffmpeg ca-certificates \
  && rm -rf /var/lib/apt/lists/*
 
 # The bot runs as the uid/gid that owns data/, logs/ and .backup/ on the host, so it can keep

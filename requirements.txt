@@ -1,23 +1,10 @@
-# Bot
-discord.py
+# Instagram bot
 python-dotenv
 psycopg[binary,pool]>=3.2,<4
 litellm
 aiohttp
 aiofiles
-defusedxml
-instagrapi
+aiosqlite==0.21.0
+aiograpi==2.1.25
 tzdata
 yt-dlp
-
-# Media Processing
-pypdf2
-python-docx
-openpyxl
-Pillow>=13.0.0
-faster-whisper
-
-# Advanced Media Processing (Optional)
-pytesseract
-python-pptx
-pdfplumber

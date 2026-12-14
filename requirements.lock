@@ -4,6 +4,8 @@
 aiofiles==25.1.0
 aiohappyeyeballs==2.6.1
 aiohttp==3.13.4
+aiograpi==2.1.25
+aiosqlite==0.21.0
 aiosignal==1.4.0
 annotated-doc==0.0.4
 annotated-types==0.7.0
@@ -17,11 +19,8 @@ click==8.1.8
 curl_cffi==0.17.1
 cryptography==48.0.0
 ctranslate2==4.7.1
-defusedxml==0.7.1
-discord.py==2.7.1
 distro==1.9.0
 et_xmlfile==2.0.0
-faster-whisper==1.2.1
 fastuuid==0.14.0
 filelock==3.29.0
 flatbuffers==25.12.19
@@ -34,7 +33,6 @@ httpx==0.28.1
 huggingface_hub==1.14.0
 idna==3.13
 importlib_metadata==8.5.0
-instagrapi==3.2.26
 Jinja2==3.1.6
 jiter==0.14.0
 jsonschema==4.23.0
@@ -48,11 +46,9 @@ multidict==6.7.1
 numpy==2.4.4
 onnxruntime==1.25.1
 openai==2.24.0
-openpyxl==3.1.5
+orjson==3.13.0
 packaging==26.2
 pdfminer.six==20251230
-pdfplumber==0.11.9
-pillow==13.0.0
 propcache==0.4.1
 protobuf==7.34.1
 psycopg==3.3.10
@@ -63,13 +59,8 @@ pycryptodomex==3.24.2
 pydantic==2.12.5
 pydantic_core==2.41.5
 Pygments==2.20.0
-PyPDF2==3.0.1
-pypdfium2==5.8.0
 PySocks==1.7.1
-pytesseract==0.3.13
-python-docx==1.2.0
 python-dotenv==1.2.2
-python-pptx==1.0.2
 PyYAML==6.0.3
 referencing==0.37.0
 regex==2026.4.4
@@ -91,3 +82,4 @@ xlsxwriter==3.2.9
 yarl==1.23.0
 yt-dlp==2026.12.12
 zipp==3.23.1
+zstandard==0.25.0

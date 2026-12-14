@@ -1,12 +1,22 @@
 import asyncio
+import json
 import logging
+import time
 from datetime import datetime, timezone
 from pathlib import Path
-from typing import Any
+from typing import Any, Callable
 
-from instagrapi import Client
-from instagrapi.exceptions import (
+import aiofiles
+import aiofiles.os
+import aiofiles.ospath
+from aiograpi import Client
+from aiograpi.exceptions import (
     ChallengeRequired,
+    ClientConnectionError,
+    ClientIncompleteReadError,
+    ClientRequestTimeout,
+    ClientThrottledError,
+    ConnectProxyError,
     DirectThreadNotFound,
     FeedbackRequired,
     LoginRequired,
@@ -14,7 +24,7 @@ from instagrapi.exceptions import (
 )
 
 from bot.mobile_hangout.config import HangoutSettings
-from bot.mobile_hangout.models import GroupMessage, InboxThread, Member
+from bot.mobile_hangout.models import GroupMessage, Member
 from bot.mobile_hangout.storage import HangoutStore
 
 
@@ -24,10 +34,22 @@ _ATTENTION_ERRORS = (
     LoginRequired,
     PleaseWaitFewMinutes,
 )
+_TRANSIENT_NETWORK_ERRORS = (
+    asyncio.TimeoutError,
+    ClientConnectionError,
+    ClientIncompleteReadError,
+    ClientRequestTimeout,
+    ClientThrottledError,
+    ConnectProxyError,
+)
 
 
 class InstagramChallengeError(RuntimeError):
     """Raised when Instagram requires human verification or blocks the session."""
+
+
+class InstagramSendOutcomeUnknown(RuntimeError):
+    """Raised when a send failed and retrying could duplicate a delivered message."""
 
 
 class InstagramClient:
@@ -37,12 +59,22 @@ class InstagramClient:
         self._call_lock = asyncio.Lock()
         self.logged_in = False
         self._thread_id: int | None = None
+        self._dm_thread_id: int | None = None
+        self._dm_username = ""
         self._thread_is_group: dict[int, bool] = {}
 
-    async def _call(self, method: Any, *args: Any, **kwargs: Any) -> Any:
-        async with self._call_lock:
+    async def _call(
+        self,
+        method: Any,
+        *args: Any,
+        retry_network: bool = True,
+        **kwargs: Any,
+    ) -> Any:
+        retry_delay = 30
+        while True:
             try:
-                return await asyncio.to_thread(method, *args, **kwargs)
+                async with self._call_lock:
+                    return await method(*args, **kwargs)
             except _ATTENTION_ERRORS as error:
                 logging.critical(
                     "Instagram requires human attention; stopping all bot activity. "
@@ -51,12 +83,38 @@ class InstagramClient:
                 raise InstagramChallengeError(
                     "Instagram login challenge or restriction requires manual attention."
                 ) from error
+            except _TRANSIENT_NETWORK_ERRORS as error:
+                if not retry_network:
+                    logging.warning(
+                        "Instagram send failed (%s); delivery may be unknown, "
+                        "so it will not be retried automatically.",
+                        type(error).__name__,
+                    )
+                    raise InstagramSendOutcomeUnknown(
+                        "Instagram send outcome is unknown; automatic retry was skipped."
+                    ) from error
+                logging.warning(
+                    "Temporary Instagram network error (%s); retrying in %s seconds.",
+                    type(error).__name__,
+                    retry_delay,
+                )
+                await asyncio.sleep(retry_delay)
+                retry_delay = min(retry_delay * 2, 300)
 
     async def login(self) -> None:
-        self.config.session_file.parent.mkdir(parents=True, exist_ok=True)
+        await aiofiles.os.makedirs(
+            str(self.config.session_file.parent),
+            exist_ok=True,
+        )
         saved_session: dict[str, Any] = {}
-        if self.config.session_file.exists():
-            saved_session = await self._call(self.cl.load_settings, self.config.session_file)
+        if await aiofiles.ospath.exists(str(self.config.session_file)):
+            async with aiofiles.open(
+                self.config.session_file,
+                "r",
+                encoding="utf-8",
+            ) as file:
+                saved_session = json.loads(await file.read())
+            self.cl.set_settings(saved_session)
 
         saved_session_id = (
             saved_session.get("authorization_data", {}).get("sessionid")
@@ -71,8 +129,12 @@ class InstagramClient:
         logging.info("Logging into the configured Instagram account.")
         if not await self._call(self.cl.login_by_sessionid, session_id):
             raise RuntimeError("Instagram rejected the session ID.")
-        if not await self._call(self.cl.dump_settings, self.config.session_file):
-            raise RuntimeError("Could not save the Instagram session file.")
+        async with aiofiles.open(
+            self.config.session_file,
+            "w",
+            encoding="utf-8",
+        ) as file:
+            await file.write(json.dumps(self.cl.get_settings(), indent=4))
         self.logged_in = True
         logging.info("Instagram session authenticated and saved.")
 
@@ -99,7 +161,7 @@ class InstagramClient:
                     if thread.is_group:
                         self._thread_id = thread_id
                         self._thread_is_group[thread_id] = True
-                        store.set_state("instagram_thread_id", str(thread_id))
+                        await self._save_selected_group(store, thread_id)
                         logging.info("Using configured Instagram group id=%s.", thread_id)
                         return
                     logging.warning(
@@ -107,7 +169,12 @@ class InstagramClient:
                         thread_id,
                     )
 
-        saved_id = store.get_state("instagram_thread_id", "") or ""
+        group_file = self.config.database_path.parent / "instagram_group_id.txt"
+        if await aiofiles.ospath.exists(str(group_file)):
+            async with aiofiles.open(group_file, "r", encoding="utf-8") as file:
+                saved_id = (await file.read()).strip()
+        else:
+            saved_id = await store.get_state("instagram_thread_id", "") or ""
         if saved_id:
             try:
                 thread_id = int(saved_id)
@@ -120,7 +187,10 @@ class InstagramClient:
                     self._thread_is_group[thread_id] = True
                     return
                 logging.warning("The saved Instagram conversation is not a group; choose again.")
-            store.set_state("instagram_thread_id", "")
+            await store.set_state("instagram_thread_id", "")
+            await aiofiles.os.makedirs(str(group_file.parent), exist_ok=True)
+            async with aiofiles.open(group_file, "w", encoding="utf-8") as file:
+                await file.write("")
 
         threads = await self._call(
             self.cl.direct_threads,
@@ -141,7 +211,7 @@ class InstagramClient:
         selected = groups[0]
         self._thread_id = self._parse_thread_id(selected.id)
         self._thread_is_group[self._thread_id] = True
-        store.set_state("instagram_thread_id", str(self._thread_id))
+        await self._save_selected_group(store, self._thread_id)
         title = (selected.thread_title or "").strip() or "Unnamed group"
         logging.info(
             "Automatically selected first visible Instagram group: title=%r id=%s. "
@@ -150,51 +220,156 @@ class InstagramClient:
             self._thread_id,
         )
 
-    async def fetch_messages(self) -> list[GroupMessage]:
+    async def select_dm_thread(self) -> None:
         self._require_login()
-        messages = await self._call(
-            self.cl.direct_messages,
-            self.thread_id,
-            amount=30,
-        )
-        return [
-            self._as_group_message(message, self.thread_id, is_group=True)
-            for message in messages
-        ]
+        target_username = self.config.instagram_dm_username.strip().lstrip("@").casefold()
+        if not target_username:
+            self._dm_thread_id = None
+            return
 
-    async def fetch_inbox(self) -> list[InboxThread]:
-        self._require_login()
+        dm_file = self.config.database_path.parent / "instagram_dm_thread_id.txt"
+        if await aiofiles.ospath.exists(str(dm_file)):
+            async with aiofiles.open(dm_file, "r", encoding="utf-8") as file:
+                saved_id = (await file.read()).strip()
+            try:
+                thread_id = self._parse_thread_id(saved_id) if saved_id else None
+            except RuntimeError:
+                thread_id = None
+                logging.warning(
+                    "The saved Instagram DM thread ID is invalid; resolving it again."
+                )
+            if thread_id is not None:
+                try:
+                    thread = await self._call(
+                        self.cl.direct_thread,
+                        thread_id,
+                        amount=1,
+                    )
+                except DirectThreadNotFound:
+                    logging.warning(
+                        "The saved Instagram DM conversation is unavailable; resolving it again."
+                    )
+                else:
+                    username = self._dm_username_for_thread(thread, target_username)
+                    if not thread.is_group and username:
+                        self._set_dm_thread(thread_id, username)
+                        return
+                    logging.warning(
+                        "The saved Instagram DM conversation no longer matches "
+                        "the configured username."
+                    )
+
         threads = await self._call(
             self.cl.direct_threads,
             amount=100,
-            thread_message_limit=20,
+            thread_message_limit=1,
         )
-        if all(self._parse_thread_id(thread.id) != self.thread_id for thread in threads):
-            threads.append(
-                await self._call(
-                    self.cl.direct_thread,
-                    self.thread_id,
-                    amount=20,
-                )
-            )
-        inbox = []
         for thread in threads:
-            thread_id = self._parse_thread_id(thread.id)
-            self._thread_is_group[thread_id] = thread.is_group
-            members = [
-                Member(
-                    user_id=str(user.pk),
-                    username=user.username or str(user.pk),
-                    full_name=user.full_name or "",
-                )
+            if thread.is_group:
+                continue
+            username = self._dm_username_for_thread(thread, target_username)
+            if username:
+                thread_id = self._parse_thread_id(thread.id)
+                self._set_dm_thread(thread_id, username)
+                await aiofiles.os.makedirs(str(dm_file.parent), exist_ok=True)
+                async with aiofiles.open(dm_file, "w", encoding="utf-8") as file:
+                    await file.write(str(thread_id))
+                return
+
+        raise RuntimeError(
+            f"No visible Instagram DM conversation found for @{self.config.instagram_dm_username}."
+        )
+
+    def _set_dm_thread(self, thread_id: int, username: str) -> None:
+        self._dm_thread_id = thread_id
+        self._dm_username = username
+        self._thread_is_group[thread_id] = False
+        logging.info("Monitoring the configured DM conversation for @%s.", username)
+
+    @staticmethod
+    def _dm_username_for_thread(thread: Any, target_username: str) -> str:
+        return next(
+            (
+                user.username
                 for user in thread.users
-            ]
+                if isinstance(user.username, str)
+                and user.username.casefold() == target_username
+            ),
+            "",
+        )
+
+    async def _save_selected_group(self, store: HangoutStore, thread_id: int) -> None:
+        await store.set_state("instagram_thread_id", str(thread_id))
+        path = self.config.database_path.parent / "instagram_group_id.txt"
+        await aiofiles.os.makedirs(str(path.parent), exist_ok=True)
+        async with aiofiles.open(path, "w", encoding="utf-8") as file:
+            await file.write(str(thread_id))
+
+    async def fetch_messages(self) -> list[GroupMessage]:
+        self._require_login()
+        started = time.perf_counter()
+        try:
+            group_messages = await self._call(
+                self.cl.direct_messages,
+                self.thread_id,
+                amount=8,
+            )
             messages = [
-                self._as_group_message(message, thread_id, thread.is_group)
-                for message in thread.messages
+                self._as_group_message(message, self.thread_id, is_group=True)
+                for message in group_messages
             ]
-            inbox.append(InboxThread(thread_id, thread.is_group, members, messages))
-        return inbox
+            if self._dm_thread_id is not None:
+                dm_messages = await self._call(
+                    self.cl.direct_messages,
+                    self._dm_thread_id,
+                    amount=8,
+                )
+                messages.extend(
+                    self._as_group_message(
+                        message,
+                        self._dm_thread_id,
+                        is_group=False,
+                        username=self._dm_username,
+                    )
+                    for message in dm_messages
+                )
+            return messages
+        finally:
+            logging.info(
+                "Instagram inbox fetch took %.2f seconds.",
+                time.perf_counter() - started,
+            )
+
+    async def connect_realtime(self, on_message: Callable[[Any], None]) -> None:
+        self._require_login()
+        self.cl.realtime_on("message", on_message)
+        try:
+            realtime = await self.cl.realtime_connect()
+            await realtime.direct_subscribe(amount=1)
+        except _ATTENTION_ERRORS as error:
+            try:
+                await self.cl.realtime_disconnect()
+            except Exception as cleanup_error:
+                logging.warning(
+                    "Instagram realtime cleanup failed (%s).",
+                    type(cleanup_error).__name__,
+                )
+            logging.critical(
+                "Instagram requires human attention; stopping all bot activity. "
+                "Resolve the challenge in the official app, then restart."
+            )
+            raise InstagramChallengeError(
+                "Instagram login challenge or restriction requires manual attention."
+            ) from error
+
+    async def realtime_read_once(self) -> Any:
+        return await self.cl.realtime_read_once()
+
+    async def realtime_ping(self) -> bool:
+        return await self.cl.realtime_ping()
+
+    async def disconnect_realtime(self) -> None:
+        await self.cl.realtime_disconnect()
 
     async def fetch_members(self, thread_id: int | None = None) -> list[Member]:
         self._require_login()
@@ -221,30 +396,46 @@ class InstagramClient:
         if not clean_text:
             raise ValueError("Instagram messages cannot be empty.")
         target_thread_id = self.thread_id if thread_id is None else thread_id
-        sent = await self._call(
-            self.cl.direct_send,
-            clean_text,
-            thread_ids=[target_thread_id],
-        )
-        return self._as_group_message(
-            sent,
-            target_thread_id,
-            self._thread_is_group.get(target_thread_id, False),
-        )
+        started = time.perf_counter()
+        try:
+            sent = await self._call(
+                self.cl.direct_send,
+                clean_text,
+                thread_ids=[target_thread_id],
+                retry_network=False,
+            )
+            return self._as_group_message(
+                sent,
+                target_thread_id,
+                self._thread_is_group.get(target_thread_id, False),
+            )
+        finally:
+            logging.info(
+                "Instagram text send took %.2f seconds.",
+                time.perf_counter() - started,
+            )
 
     async def send_video(self, path: Path, thread_id: int | None = None) -> GroupMessage:
         self._require_login()
         target_thread_id = self.thread_id if thread_id is None else thread_id
-        sent = await self._call(
-            self.cl.direct_send_video,
-            Path(path),
-            thread_ids=[target_thread_id],
-        )
-        return self._as_group_message(
-            sent,
-            target_thread_id,
-            self._thread_is_group.get(target_thread_id, False),
-        )
+        started = time.perf_counter()
+        try:
+            sent = await self._call(
+                self.cl.direct_send_video,
+                Path(path),
+                thread_ids=[target_thread_id],
+                retry_network=False,
+            )
+            return self._as_group_message(
+                sent,
+                target_thread_id,
+                self._thread_is_group.get(target_thread_id, False),
+            )
+        finally:
+            logging.info(
+                "Instagram video send took %.2f seconds.",
+                time.perf_counter() - started,
+            )
 
     @property
     def user_id(self) -> str:
@@ -264,6 +455,10 @@ class InstagramClient:
             raise RuntimeError("Select the Instagram group before using the client.")
         return self._thread_id
 
+    @property
+    def dm_thread_id(self) -> int | None:
+        return self._dm_thread_id
+
     def _require_login(self) -> None:
         if not self.logged_in:
             raise RuntimeError("Instagram client is not logged in.")
@@ -273,6 +468,7 @@ class InstagramClient:
         message: Any,
         thread_id: int | None = None,
         is_group: bool = True,
+        username: str = "",
     ) -> GroupMessage:
         user_id = message.user_id or self.cl.user_id
         if user_id is None:
@@ -292,6 +488,7 @@ class InstagramClient:
             ),
             thread_id=resolved_thread_id,
             is_group=is_group,
+            username=username,
         )
 
     @staticmethod

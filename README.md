@@ -1,20 +1,21 @@
 # Mobile Legends Instagram Hangout Bot
 
-A Python bot for a selected Instagram squad group and the account's visible
-inbox. It uses `instagrapi` for Instagram, LiteLLM for an OpenAI-compatible chat
+A Python bot for a selected Instagram squad group. It uses `aiograpi` for
+Instagram, LiteLLM for an OpenAI-compatible chat
 endpoint, and an editable personality in `prompts/ml_personality.txt`. The AI
 replies in English to English messages and uses Bangla/Banglish when addressed
-in Bangla.
+in Bangla. Instagram, database, and control API operations use asynchronous I/O;
+the synchronous `yt-dlp` downloader runs in a worker thread.
 
 Instagram access uses an unofficial client and may expire or trigger account
-verification. The bot saves and reuses its session, checks the inbox every
-7–10 seconds between polls, and stops if Instagram reports a login challenge
-or restriction.
+verification. The bot saves and reuses its session, listens for realtime inbox
+events with polling as a fallback, and stops if Instagram reports a login
+challenge or restriction.
 Use it only in conversations whose participants know it is a bot.
 
 ## Setup (Windows)
 
-Use Python 3.10 or newer:
+Use Python 3.11 or newer:
 
 ```powershell
 python -m venv venv
@@ -36,14 +37,17 @@ Create or edit `.env` and configure:
 | `KLIPY_API_KEY` | For GIFs/automatic memes | KLIPY API key. |
 
 After adding the bot's Instagram account to a group, the first startup
-automatically selects the first visible group for scheduled posts and saves the
-selection in its database. Set `INSTAGRAM_GROUP_ID` to select a different group.
-The bot also polls up to 100 visible inbox threads: it replies to every new text
-DM, while other group chats require a mention, reply to the bot, or slash
-command. Each additional thread keeps its own history and command data.
+automatically selects the first visible group for scheduled posts and saves its
+ID locally in `data/instagram_group_id.txt`. Set `INSTAGRAM_GROUP_ID` to select
+a different group. Set `INSTAGRAM_DM_USERNAME` to choose the one private
+conversation to monitor (defaults to `fabarizz.here_`). Its thread ID is saved
+locally in `data/instagram_dm_thread_id.txt`. Inbox checks fetch up to eight
+messages from the selected group and that DM only; other groups and DMs are
+ignored. Realtime events wake the same inbox path, with a 30-second fallback.
 
 `INSTAGRAM_POLL_SECONDS` defaults to 30 and cannot be less than 15; it controls
-the scheduler cadence. Inbox polling uses a random 7–10 second delay while idle.
+the polling fallback and scheduler cadence. Realtime events wake inbox checks
+immediately when the connection is healthy.
 `MEMBER_REFRESH_SECONDS` defaults to 10,800 (three hours). Automatic posting can
 be disabled with `AUTO_POSTS_ENABLED=false`. YouTube clips default to at most
 5 minutes, 480p, and 20 MiB; change the limits with
@@ -53,16 +57,19 @@ be disabled with `AUTO_POSTS_ENABLED=false`. YouTube clips default to at most
 
 The Render Blueprint in `render.yaml` creates one free Docker Web Service for
 the bot, authenticated control API, and dashboard. Supabase Postgres stores
-bot state, inbox histories, and the control-message queue, so those survive
-Render's free-service spin-downs and redeploys. The bot itself will be offline
+match reports and `/remember` memories. Runtime state and recent chat context
+stay in memory; seen message IDs, the selected group ID, and the dashboard's
+scheduled-post mute flag use small local files. The bot itself will be offline
 while Render has spun the service down.
 
 Create a Supabase project, then deploy the Blueprint from Render by connecting
 this repository. In Supabase, open **Connect** and choose the **Transaction
-pooler** connection string. Add it in Render as `SUPABASE_DB_URL`; do not paste
-it into chat or commit it. The app creates its tables and per-inbox schemas on
-first start. Existing local SQLite data is not copied automatically; the new
-Supabase database starts empty.
+pooler** PostgreSQL connection string (it starts with `postgresql://`). Add it
+in Render as `SUPABASE_DB_URL`; the `https://...supabase.co` project URL is not
+a database connection string. Do not paste the connection string into chat or
+commit it. The bot connects only when a match or memory command needs storage;
+it creates only the `matches` and `memories` tables. Existing local SQLite data
+is not copied automatically; the new Supabase database starts empty.
 
 Enter these values in Render for the Blueprint's unsynced variables. Use your
 existing `.env` values for Instagram and AI credentials; do not upload or copy
@@ -83,17 +90,21 @@ After deployment, open the service's `https://…onrender.com` URL and sign in.
 On the first start, the bot automatically chooses the first visible group and
 logs the available group IDs. To target a different group for scheduled posts,
 set `INSTAGRAM_GROUP_ID` to the actual ID (not the list position) in Render and
-redeploy. An invalid configured ID falls back to the first visible group.
-Replies in other visible groups still require a mention, reply, or command.
+redeploy. An invalid configured ID falls back to the first visible group. The
+bot monitors only the DM named by `INSTAGRAM_DM_USERNAME` (default
+`fabarizz.here_`) and ignores all other conversations.
 
 The free Render service sleeps after 15 minutes without inbound traffic and
 loses its local logs/session file on spin-down. The Instagram session cookie is
-provided again from Render's environment on startup; persistent bot data stays
-in Supabase. Instagram may still require manual verification or reject an
+provided again from Render's environment on startup; match reports and memories
+stay in Supabase, while local files and runtime state may be lost on spin-down
+or redeploy.
+Instagram may still require manual verification or reject an
 unofficial client session. The dashboard uses the same HTTPS origin as the API,
 so no tunnel or `CONTROL_PANEL_ORIGIN` setting is needed. Use the authenticated
-panel to start/stop/restart the bot, mute/unmute scheduled posts, view logs, and
-queue a message. `/mute` and `/unmute` are not chat commands.
+panel to start/stop/restart the bot, mute scheduled posts, and view logs.
+Dashboard message sending was removed to eliminate the continuously polled
+cross-process database queue.
 
 Run the AI brain in the terminal first:
 
@@ -107,31 +118,37 @@ Type `/quit` to exit. Then start the Instagram bot:
 .\venv\Scripts\python.exe main.py
 ```
 
-On first successful startup, the bot saves its session under `data/`, asks you
-to choose a group if needed, refreshes the member roster, reads recent messages
+On first successful startup, the bot saves its session under `data/`, selects a
+group if needed, refreshes the member roster, marks recent messages as seen
 without replying to old chat, and announces itself in the group. `.env`, the
-session, SQLite data, and logs are ignored by Git. Never share `.env` or
+session, local state files, SQLite data, and logs are ignored by Git. Never share `.env` or
 `data/instagram_session.json`.
 
 ## Behavior
 
-- Replies to every new text DM, slash commands, messages that mention its
-  username, and replies to its messages. It ignores other group chat.
-- Keeps chat history, games, stats, stories, and inside jokes separate for each
-  inbox thread. The selected squad group's member roster and scheduled posts
-  remain tied to that group.
+- Replies to slash commands, mentions, and replies to its messages in the
+  selected group, and handles commands/direct messages in the selected private
+  conversation (`INSTAGRAM_DM_USERNAME`).
+- Keeps recent chat context, games, stories, roster, and preferences in memory;
+  they reset when the bot process restarts. Message text is never persisted.
+  Seen message IDs are retained in a bounded local file to prevent duplicate
+  replies after restart.
+- Persists only match reports and `/remember` memories in the configured
+  database. The bot does not query it during inbox or scheduler polling.
+- AI requests wait for the configured endpoint (no local timeout). API failures
+  and withheld reasoning are logged; no canned reply is sent.
 - Scheduled messages run from 06:00 until 01:00 Dhaka time. The scheduler picks
   a random minute each hour; after two ignored posts, it waits three hours
   between posts until a member replies. Automatic posts target only the selected
   squad group and use AI-generated greetings or topics; member tags can still
-  include a KLIPY meme. The authenticated web control panel mutes them globally
-  and does not stop DM replies.
+  include a KLIPY meme. The dashboard can mute them without affecting replies.
+  Their last-run state resets on restart.
 - Separate hardcoded check-ins post at 06:00 (morning), 10:00 (check-in),
   13:00 (lunch), 16:00 (walk/football), 18:00 (study), 21:00 (dinner),
   22:00 (ranked), and 01:00 (goodnight), Asia/Dhaka. Each slot randomly picks
   from ten messages and posts at most once per local day, retrying up to five
   minutes after the scheduled time if delayed. They follow the same
-  automatic-posts setting and panel mute control as the hourly AI schedule.
+  automatic-posts setting as the hourly AI schedule.
 - The AI brain is used for addressed conversational replies, `/story`,
   `/roast me`, and scheduled posts. Slash commands with fixed outcomes use
   hardcoded responses instead.
@@ -141,7 +158,7 @@ session, SQLite data, and logs are ignored by Git. Never share `.env` or
   FreeLLMAPI; search results are treated as untrusted and source links are
   included when useful.
 - Refreshes member IDs and usernames at startup and every few hours. Scheduled
-  tags rotate through the stored roster. Instagram's `instagrapi` text-send
+  tags rotate through the stored roster. Instagram's `aiograpi` text-send
   method does not expose a structured mention field, so `@username` is sent as
   text and notification behavior is not guaranteed.
 - Hero names, roles, and lanes come only from `heroes.json`. Add or correct data
@@ -150,7 +167,7 @@ session, SQLite data, and logs are ignored by Git. Never share `.env` or
   so the same GIF is not reused within seven days. `/yt` downloads only eligible
   short clips within the size limit; otherwise it shares the YouTube link.
   `/yt` acknowledges immediately and processes downloads in a background queue
-  so inbox polling can continue.
+  so group polling can continue.
 
 ## Commands
 
@@ -229,9 +246,9 @@ settings persist under `data/`; logs are mounted under `logs/`.
    endpoint and Banglish personality.
 2. Start the bot and confirm the selected-group announcement. Send `/help` and
    an unknown command in the selected group.
-3. Send a text DM and verify the bot discloses itself and replies. Try `/stats`
-   there, then in another thread to confirm per-thread data stays separate.
-4. In a different group thread, test a mention and a reply to the bot; send an
+3. Send a DM to the bot and a message in another group; confirm it handles the
+   DM and ignores the other group.
+4. In the selected group, test a mention and a reply to the bot; send an
    ordinary message without either and confirm it is ignored.
 5. Try `/squad 21:00`, `/join roam`, `/win`, `/lose`, and `/stats`.
 6. Try `/hero`, `/guess` followed by a hero from `heroes.json`, and `/tot`.
@@ -243,9 +260,8 @@ settings persist under `data/`; logs are mounted under `logs/`.
 9. Try `/yt` with a public clip under 5 minutes and one over 5 minutes; the
    longer clip should produce a link instead of a download.
 10. Deploy `web/` to Vercel, start `control_server.py` on the configured PC,
-   and verify login, log refresh, mute/unmute, process controls, and a queued
-   manual message. Automatic timing and ignored-post backoff can take several
-   hours to verify naturally.
+   and verify login, log refresh, mute/unmute, and process controls. The
+   dashboard no longer provides manual message sending.
 
 Run unit tests with:
 

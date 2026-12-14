@@ -1,11 +1,11 @@
-# Keeps the bot's Docker Compose project running under systemd: it starts at boot and stops
+# Keeps the Instagram bot's Docker Compose project running under systemd: it starts at boot and stops
 # cleanly on shutdown. Install (adjust WorkingDirectory to your checkout first):
-#   sudo cp deploy/llm-discord-bot.service /etc/systemd/system/
-#   sudo systemctl daemon-reload && sudo systemctl enable --now llm-discord-bot
+#   sudo cp deploy/llm-insta-bot.service /etc/systemd/system/
+#   sudo systemctl daemon-reload && sudo systemctl enable --now llm-insta-bot
 # The container runs the checkout's code, so after a git pull /restart is enough; when
-# requirements.txt changed, `sudo systemctl reload llm-discord-bot` rebuilds the image first.
+# requirements.txt changed, `sudo systemctl reload llm-insta-bot` rebuilds the image first.
 [Unit]
-Description=LLM Discord Bot (Docker)
+Description=LLM Instagram Bot (Docker)
 Requires=docker.service
 After=docker.service network-online.target
 Wants=network-online.target
@@ -13,7 +13,7 @@ Wants=network-online.target
 [Service]
 Type=oneshot
 RemainAfterExit=yes
-WorkingDirectory=/home/adriwin/LLM-Discord-Bot
+WorkingDirectory=/home/adriwin/LLM-Insta-bot
 ExecStart=/usr/bin/docker compose up --detach --remove-orphans
 ExecReload=/usr/bin/docker compose up --detach --build --remove-orphans
 ExecStop=/usr/bin/docker compose stop

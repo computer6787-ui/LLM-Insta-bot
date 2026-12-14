@@ -2,8 +2,10 @@ import asyncio
 import logging
 import os
 import sys
+from collections.abc import Coroutine
 from logging.handlers import RotatingFileHandler
 from pathlib import Path
+from typing import Any
 
 from dotenv import load_dotenv
 
@@ -60,11 +62,23 @@ def _configure_logging() -> None:
     logging.getLogger("urllib3").setLevel(logging.WARNING)
 
 
+def _run_async(coroutine: Coroutine[Any, Any, None]) -> None:
+    if sys.platform == "win32":
+        if sys.version_info >= (3, 12):
+            asyncio.run(coroutine, loop_factory=asyncio.SelectorEventLoop)
+        else:
+            asyncio.set_event_loop_policy(asyncio.WindowsSelectorEventLoopPolicy())
+            asyncio.run(coroutine)
+        return
+    asyncio.run(coroutine)
+
+
 async def run_bot() -> None:
     from bot.instagram_client import InstagramChallengeError
     from bot.mobile_hangout.ai_brain import AISettings
     from bot.mobile_hangout.app import HangoutApp
     from bot.mobile_hangout.config import HangoutSettings
+    from bot.mobile_hangout.database import close_database_pools
 
     settings = HangoutSettings.from_env()
     ai_settings = AISettings.from_env()
@@ -75,12 +89,14 @@ async def run_bot() -> None:
     except InstagramChallengeError:
         logging.critical("Bot stopped because Instagram requires manual attention.")
         raise
+    finally:
+        await close_database_pools()
 
 
 def main() -> None:
     _configure_logging()
     try:
-        asyncio.run(run_bot())
+        _run_async(run_bot())
     except KeyboardInterrupt:
         logging.info("Bot stopped by user.")
     except Exception:

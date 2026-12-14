@@ -1,4 +1,5 @@
 import asyncio
+import json
 import unittest
 from datetime import datetime
 from pathlib import Path
@@ -6,6 +7,7 @@ from tempfile import TemporaryDirectory
 from unittest.mock import AsyncMock, patch
 from zoneinfo import ZoneInfo
 
+from litellm.exceptions import APIConnectionError, APIError, Timeout
 from litellm.types.utils import ModelResponse
 
 from bot.mobile_hangout.ai_brain import AIBrain, AISettings
@@ -40,27 +42,40 @@ class AIBrainTests(unittest.TestCase):
             fixed_time = datetime(2026, 12, 14, 12, 0, tzinfo=ZoneInfo("UTC"))
 
             async def check():
-                with patch(
-                    "bot.mobile_hangout.ai_brain.acompletion",
-                    new_callable=AsyncMock,
-                    return_value=response,
-                ) as completion:
-                    result = await brain.reply(
-                        "Rafi",
-                        "Squad tonight?",
-                        [("Mina", "Ranked after dinner")],
-                        now=fixed_time,
-                    )
+                with self.assertLogs("root", level="INFO") as captured:
+                    with patch(
+                        "bot.mobile_hangout.ai_brain.acompletion",
+                        new_callable=AsyncMock,
+                        return_value=response,
+                    ) as completion:
+                        result = await brain.reply(
+                            "Rafi",
+                            "Should Miya go Gold tonight?",
+                            [("Mina", "Ranked after dinner")],
+                            now=fixed_time,
+                        )
 
                 self.assertEqual(result, "Ready!")
+                output = "\n".join(captured.output)
+                self.assertIn("AI reply took", output)
+                self.assertNotIn("test-key", output)
                 kwargs = completion.call_args.kwargs
                 self.assertEqual(kwargs["model"], "openai/test-model")
+                self.assertIsNone(kwargs["timeout"])
+                self.assertEqual(kwargs["num_retries"], 0)
                 system_prompt = kwargs["messages"][0]["content"]
                 self.assertIn("Current Dhaka time: Monday, 14 December 2026, 06:00 PM", system_prompt)
                 self.assertIn("Member speaking: Rafi", system_prompt)
                 self.assertIn("Mina: Ranked after dinner", system_prompt)
                 self.assertIn('"name": "Miya"', system_prompt)
-                self.assertIn("For current events, patches", system_prompt)
+                self.assertIn("Use only the hero entries provided for this message", system_prompt)
+                self.assertIn("only when the user requests it", system_prompt)
+                self.assertIn("Do not search just because you are unsure", system_prompt)
+                self.assertNotIn("when you are unsure about a factual answer", system_prompt)
+                self.assertIn(
+                    "when the user explicitly requests a web search",
+                    kwargs["tools"][0]["function"]["description"],
+                )
                 self.assertIn("English messages, reply in English only", system_prompt)
                 self.assertIn(
                     "For Bangla or Banglish messages, reply in the same style",
@@ -68,6 +83,117 @@ class AIBrainTests(unittest.TestCase):
                 )
                 self.assertIn("Never reveal hidden reasoning", system_prompt)
                 self.assertIn("skip news-style headlines", system_prompt)
+
+            asyncio.run(check())
+
+    def test_reply_includes_only_heroes_mentioned_by_name(self):
+        with TemporaryDirectory() as temp_dir:
+            personality_path = (
+                Path(__file__).resolve().parents[1] / "prompts" / "ml_personality.txt"
+            )
+            heroes_path = Path(temp_dir) / "heroes.json"
+            heroes_path.write_text(
+                json.dumps(
+                    [
+                        {"name": "Miya", "roles": ["Marksman"], "lanes": ["Gold"]},
+                        {"name": "Layla", "roles": ["Marksman"], "lanes": ["Gold"]},
+                        {"name": "Tigreal", "roles": ["Tank"], "lanes": ["Roam"]},
+                    ]
+                ),
+                encoding="utf-8",
+            )
+            brain = AIBrain(
+                AISettings(
+                    "https://llm.example/v1",
+                    "test-key",
+                    "test-model",
+                    personality_path,
+                    heroes_path,
+                )
+            )
+            response = ModelResponse(
+                choices=[
+                    {
+                        "message": {"content": "Ready!", "role": "assistant"},
+                        "index": 0,
+                        "finish_reason": "stop",
+                    }
+                ]
+            )
+
+            async def check():
+                with patch(
+                    "bot.mobile_hangout.ai_brain.acompletion",
+                    new_callable=AsyncMock,
+                    return_value=response,
+                ) as completion:
+                    await brain.reply("Rafi", "Is MIYA good with Tigreal?", [])
+                    await brain.reply("Rafi", "Miyamoto is a gamer", [])
+
+                first_prompt = completion.call_args_list[0].kwargs["messages"][0]["content"]
+                self.assertIn('"name": "Miya"', first_prompt)
+                self.assertIn('"name": "Tigreal"', first_prompt)
+                self.assertNotIn('"name": "Layla"', first_prompt)
+
+                second_prompt = completion.call_args_list[1].kwargs["messages"][0]["content"]
+                self.assertIn("instead of searching.\n[]\n\n", second_prompt)
+                self.assertNotIn('"name": "Miya"', second_prompt)
+                self.assertNotIn('"name": "Tigreal"', second_prompt)
+
+            asyncio.run(check())
+
+    def test_reply_logs_ai_timeouts_and_provider_errors_without_reply(self):
+        with TemporaryDirectory() as temp_dir:
+            personality_path = (
+                Path(__file__).resolve().parents[1] / "prompts" / "ml_personality.txt"
+            )
+            heroes_path = Path(temp_dir) / "heroes.json"
+            heroes_path.write_text("[]", encoding="utf-8")
+            brain = AIBrain(
+                AISettings(
+                    "https://llm.example/v1",
+                    "test-key",
+                    "test-model",
+                    personality_path,
+                    heroes_path,
+                )
+            )
+            failures = (
+                asyncio.TimeoutError(),
+                Timeout(
+                    "request timed out",
+                    model="test-model",
+                    llm_provider="openai",
+                ),
+                APIConnectionError(
+                    "provider unavailable",
+                    llm_provider="openai",
+                    model="test-model",
+                ),
+                APIError(
+                    503,
+                    "provider unavailable",
+                    llm_provider="openai",
+                    model="test-model",
+                ),
+            )
+
+            async def check():
+                for failure in failures:
+                    async def raise_failure(**kwargs):
+                        self.assertIsNone(kwargs["timeout"])
+                        self.assertEqual(kwargs["num_retries"], 0)
+                        raise failure
+
+                    with patch(
+                        "bot.mobile_hangout.ai_brain.acompletion",
+                        new=AsyncMock(side_effect=raise_failure),
+                    ) as completion:
+                        with self.assertLogs("root", level="WARNING"):
+                            result = await brain.reply("Rafi", "hi", [])
+
+                    self.assertIsNone(result)
+                    completion.assert_awaited_once()
 
             asyncio.run(check())
 
@@ -109,9 +235,7 @@ class AIBrainTests(unittest.TestCase):
                         with self.assertLogs("root", level="WARNING"):
                             result = await brain.reply("Rafi", "hi", [])
 
-                    self.assertNotIn("thinking process", result)
-                    self.assertNotIn("Analyze input", result)
-                    self.assertIn("Try asking me again", result)
+                    self.assertIsNone(result)
 
                 asyncio.run(check())
 
@@ -156,9 +280,7 @@ class AIBrainTests(unittest.TestCase):
                     with self.assertLogs("root", level="WARNING"):
                         result = await brain.reply("Rafi", "What's happening in MLBB?", [])
 
-                self.assertNotIn("search results", result)
-                self.assertNotIn("Let's craft", result)
-                self.assertIn("Try asking me again", result)
+                self.assertIsNone(result)
 
             asyncio.run(check())
 
@@ -286,6 +408,9 @@ class AIBrainTests(unittest.TestCase):
                 brain._search_web.assert_awaited_once_with("weather Dhaka")
                 self.assertEqual(completion.await_count, 2)
                 self.assertEqual(completion.call_args_list[0].kwargs["tool_choice"], "auto")
+                for call in completion.call_args_list:
+                    self.assertIsNone(call.kwargs["timeout"])
+                    self.assertEqual(call.kwargs["num_retries"], 0)
                 final_messages = completion.call_args_list[1].kwargs["messages"]
                 self.assertEqual(final_messages[-1]["role"], "tool")
                 self.assertIn('"results": []', final_messages[-1]["content"])

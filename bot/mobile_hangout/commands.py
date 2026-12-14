@@ -1,7 +1,9 @@
 import random
 import re
 from dataclasses import dataclass
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
+
+from bot.instagram_client import InstagramSendOutcomeUnknown
 
 from .ai_brain import DHAKA_TZ
 from .games import GameService, THIS_OR_THAT
@@ -84,7 +86,7 @@ class CommandHandler:
             return
 
         await self._ensure_disclosure()
-        guess_response = self.games.check_guess(text)
+        guess_response = await self.games.check_guess(text)
         if guess_response:
             await self._send_text(guess_response)
             return
@@ -92,9 +94,10 @@ class CommandHandler:
         answer = await self.app.brain.reply(
             username,
             text,
-            self.store.recent_chat(before=message.sent_at),
+            await self.store.recent_chat(limit=5, before=message.sent_at),
         )
-        await self._send_text(answer)
+        if answer is not None:
+            await self._send_text(answer)
 
     async def help(self, message: GroupMessage, username: str, arguments: str) -> str:
         lines = [
@@ -125,33 +128,38 @@ class CommandHandler:
                 starts_at += timedelta(days=1)
         else:
             starts_at = now + timedelta(minutes=15)
-        squad_id = self.store.create_squad(
+        squad_id = await self.store.create_squad(
             starts_at.astimezone(timezone.utc).isoformat(),
             message.user_id,
         )
-        self.store.set_state("latest_squad_id", str(squad_id))
+        await self.store.set_state("latest_squad_id", str(squad_id))
         return f"Squad-up at {starts_at:%I:%M %p} Dhaka time! Use /join [role] to lock in."
 
     async def join(self, message: GroupMessage, username: str, arguments: str) -> str:
         role = arguments.casefold()
         if role not in ROLES:
             return "Pick a role: EXP, jungle, mid, gold, or roam. Example: /join roam"
-        squad_id = self.store.get_state("latest_squad_id")
-        squad = self.store.latest_squad()
+        squad_id = await self.store.get_state("latest_squad_id")
+        squad = await self.store.latest_squad()
         if not squad_id or not squad or str(squad["id"]) != squad_id:
             return "No squad-up yet. Start one with /squad [HH:MM]."
         starts_at = datetime.fromisoformat(str(squad["starts_at"]))
         if starts_at <= datetime.now(timezone.utc):
             return "That squad-up has already started. Start another with /squad [HH:MM]."
-        if not self.store.join_squad(int(squad_id), message.user_id, username, role):
+        if not await self.store.join_squad(
+            int(squad_id),
+            message.user_id,
+            username,
+            role,
+        ):
             return f"{username}, you're already on this squad."
         return f"{username} joined as {role}."
 
     async def hero(self, message: GroupMessage, username: str, arguments: str) -> str:
-        return self.games.hero_roulette()
+        return await self.games.hero_roulette()
 
     async def guess(self, message: GroupMessage, username: str, arguments: str) -> str:
-        return self.games.start_guess()
+        return await self.games.start_guess()
 
     async def tot(self, message: GroupMessage, username: str, arguments: str) -> str:
         return random.choice(THIS_OR_THAT)
@@ -164,7 +172,7 @@ class CommandHandler:
             member = next(
                 (
                     candidate
-                    for candidate in self.store.active_members()
+                    for candidate in await self.store.active_members()
                     if candidate.username.casefold() == sought
                     or candidate.full_name.casefold() == sought
                 ),
@@ -173,7 +181,7 @@ class CommandHandler:
             if member is None:
                 return "I couldn't find that MVP in the group member list."
             mvp_id, mvp_username = member.user_id, member.username
-        self.store.record_match(
+        await self.store.record_match(
             message.user_id,
             username,
             "win",
@@ -185,11 +193,11 @@ class CommandHandler:
         )
 
     async def lose(self, message: GroupMessage, username: str, arguments: str) -> str:
-        self.store.record_match(message.user_id, username, "lose")
+        await self.store.record_match(message.user_id, username, "lose")
         return f"Loss recorded for {username}. Reset and go next."
 
     async def stats(self, message: GroupMessage, username: str, arguments: str) -> str:
-        stats = self.store.match_stats()
+        stats = await self.store.match_stats()
         if not stats:
             return "No matches logged yet. Use /win or /lose after a game."
         lines = ["Squad scoreboard:"]
@@ -208,51 +216,63 @@ class CommandHandler:
         lines.append("Weekly titles: " + ("; ".join(titles) if titles else "none yet"))
         return "\n".join(lines)
 
-    async def story(self, message: GroupMessage, username: str, arguments: str) -> str:
-        current = self.store.get_state("squad_story", "") or ""
+    async def story(
+        self,
+        message: GroupMessage,
+        username: str,
+        arguments: str,
+    ) -> str | None:
+        current = await self.store.get_state("squad_story", "") or ""
         if arguments.casefold().startswith("start"):
             current = ""
         prompt = (
             "Write the next short, funny, group-safe chapter of a Mobile Legends squad story. "
-            "Use only known game facts from heroes.json; don't invent patches or hero abilities. "
+            "Use only known game facts from the provided hero entries; don't invent patches or hero abilities. "
             f"Continue this story: {current or '(start a new story about queuing as a squad)'}"
         )
         chapter = await self.app.brain.reply(
             username,
             prompt,
-            self.store.recent_chat(before=message.sent_at),
+            await self.store.recent_chat(limit=5, before=message.sent_at),
             allow_search=False,
         )
-        self.store.set_state("squad_story", f"{current}\n{chapter}".strip()[-4000:])
+        if chapter is None:
+            return None
+        await self.store.set_state("squad_story", f"{current}\n{chapter}".strip()[-4000:])
         return chapter
 
-    async def roast(self, message: GroupMessage, username: str, arguments: str) -> str:
+    async def roast(
+        self,
+        message: GroupMessage,
+        username: str,
+        arguments: str,
+    ) -> str | None:
         choice = arguments.casefold()
         if choice == "on":
-            self.store.set_roast_enabled(message.user_id, True)
+            await self.store.set_roast_enabled(message.user_id, True)
             return "Roast mode on for you. Use /roast off any time."
         if choice == "off":
-            self.store.set_roast_enabled(message.user_id, False)
+            await self.store.set_roast_enabled(message.user_id, False)
             return "Roast mode off for you."
         if choice == "me":
-            if not self.store.roast_enabled(message.user_id):
+            if not await self.store.roast_enabled(message.user_id):
                 return "Opt in first with /roast on."
             return await self.app.brain.reply(
                 username,
                 "Give me one playful, gentle self-roast about my Mobile Legends habits. "
                 "Do not target identity, appearance, health, or sensitive traits.",
-                self.store.recent_chat(before=message.sent_at),
+                await self.store.recent_chat(limit=5, before=message.sent_at),
                 allow_search=False,
             )
         return "Use /roast on, /roast off, or /roast me."
 
     async def remember(self, message: GroupMessage, username: str, arguments: str) -> str:
         if not arguments:
-            saved = self.store.memories()
+            saved = await self.store.memories()
             return "Inside jokes:\n" + "\n".join(f"- {item}" for item in saved[:10]) if saved else "No inside jokes saved."
         return (
             "Saved that inside joke."
-            if self.store.remember(arguments)
+            if await self.store.remember(arguments)
             else "That inside joke is already saved."
         )
 
@@ -261,7 +281,7 @@ class CommandHandler:
             return "Tell me the exact phrase: /forget [text]."
         return (
             "Forgot that inside joke."
-            if self.store.forget(arguments)
+            if await self.store.forget(arguments)
             else "I couldn't find that exact inside joke."
         )
 
@@ -286,10 +306,15 @@ class CommandHandler:
             await self.app.send_text(text, thread_id=self.thread_id)
 
     async def _ensure_disclosure(self) -> None:
-        if self.thread_id is None or self.store.get_state("bot_disclosure_sent") == "true":
+        disclosure_state = await self.store.get_state("bot_disclosure_sent")
+        if self.thread_id is None or disclosure_state in {"true", "unknown"}:
             return
-        await self._send_text(
-            f"Hi, I'm @{self.app.instagram.username}, an AI bot. "
-            "I can help with Mobile Legends and commands—try /help."
-        )
-        self.store.set_state("bot_disclosure_sent", "true")
+        try:
+            await self._send_text(
+                f"Hi, I'm @{self.app.instagram.username}, an AI bot. "
+                "I can help with Mobile Legends and commands—try /help."
+            )
+        except InstagramSendOutcomeUnknown:
+            await self.store.set_state("bot_disclosure_sent", "unknown")
+            raise
+        await self.store.set_state("bot_disclosure_sent", "true")

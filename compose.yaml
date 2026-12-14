@@ -1,6 +1,5 @@
-# Instagram ML hangout bot in Docker. The existing systemd unit still starts this project
-# at boot; see "Docker" in the README.
-name: llm-discord-bot
+# Instagram ML hangout bot in Docker. The systemd unit starts this project at boot.
+name: llm-insta-bot
 
 services:
   bot:
@@ -10,8 +9,8 @@ services:
         # The account that owns data/, logs/ and .backup/ (id -u / id -g).
         APP_UID: ${BOT_UID:-1000}
         APP_GID: ${BOT_GID:-1000}
-    image: llm-discord-bot:local
-    container_name: llm-discord-bot
+    image: llm-insta-bot:local
+    container_name: llm-insta-bot
     command: ["python", "main.py"]
     restart: unless-stopped
     init: true
@@ -32,8 +31,6 @@ services:
       - ./data:/app/data
       - ./logs:/app/logs
       - ./.backup:/app/.backup
-      # faster-whisper downloads its speech-to-text model here on first use.
-      - model-cache:/home/bot/.cache
     cap_drop: [ALL]
     security_opt: ["no-new-privileges:true"]
     logging:
@@ -41,6 +38,3 @@ services:
       options:
         max-size: "10m"
         max-file: "3"
-
-volumes:
-  model-cache:

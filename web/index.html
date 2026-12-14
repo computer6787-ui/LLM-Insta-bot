@@ -84,7 +84,6 @@
     .card { background: #191e19ed; border: 1px solid var(--line); border-radius: 16px; padding: 20px; }
     .status-card { grid-column: span 4; min-height: 172px; }
     .logs-card { grid-column: span 8; grid-row: span 2; min-height: 450px; }
-    .message-card { grid-column: span 4; }
     .card-head { display: flex; justify-content: space-between; align-items: center; gap: 12px; }
     .status-large { margin-top: 21px; font-size: 25px; font-weight: 720; letter-spacing: -.035em; }
     .status-detail { color: var(--muted); font-size: 13px; margin-top: 3px; }
@@ -102,12 +101,6 @@
     .log-line.error { color: #ff9999; }
     .log-line.warning { color: #f3cb72; }
     .empty { color: #788273; }
-    .message-form { display: grid; gap: 11px; margin-top: 18px; }
-    textarea { min-height: 82px; resize: vertical; }
-    .queue { display: grid; gap: 8px; margin: 14px 0 0; padding: 0; list-style: none; }
-    .queue li { display: flex; justify-content: space-between; gap: 8px; color: var(--muted); font-size: 12px; }
-    .queue b { color: var(--text); font-weight: 550; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-    .queue span { flex: 0 0 auto; }
     .notice { min-height: 20px; color: var(--muted); font-size: 13px; }
     .notice.error { color: var(--red); }
     .login {
@@ -169,7 +162,7 @@
         <div>
           <div class="eyebrow">Operations · private</div>
           <h1>Control room</h1>
-          <p>Bot status, scheduled posts, and recent activity.</p>
+          <p>Bot process status and recent activity.</p>
         </div>
         <div id="connection" class="badge"><span class="dot"></span><span>Connecting</span></div>
       </div>
@@ -196,18 +189,6 @@
             <button id="refreshButton" type="button">Refresh</button>
           </div>
           <div id="logs" class="logs" role="log" aria-live="polite" aria-relevant="additions text"></div>
-        </section>
-        <section class="card message-card">
-          <div class="card-head"><h2>Send to squad</h2></div>
-          <p>Queues a message for the bot to send in its selected group.</p>
-          <form id="messageForm" class="message-form">
-            <label>Message
-              <textarea id="messageText" maxlength="900" required placeholder="Type a message (max 900 characters)"></textarea>
-            </label>
-            <button class="primary" type="submit">Queue message</button>
-            <div id="messageNotice" class="notice" role="status" aria-live="polite"></div>
-          </form>
-          <ul id="queue" class="queue" aria-label="Recent manual messages"></ul>
         </section>
       </div>
     </main>
@@ -277,7 +258,6 @@
           byId("muteDetail").textContent = state.muted ? "Scheduled posts paused" : "Scheduled posts enabled";
           byId("muteButton").textContent = state.muted ? "Unmute posts" : "Mute posts";
           drawLogs(state.logs || []);
-          drawQueue(state.messages || []);
         } catch (error) {
           byId("connection").innerHTML = '<span class="dot"></span><span>API unavailable</span>';
           notice(loginNotice, error.message, true);
@@ -304,38 +284,6 @@
           }
         }
         if (nearBottom) container.scrollTop = container.scrollHeight;
-      }
-
-      function drawQueue(items) {
-        const list = byId("queue");
-        list.replaceChildren();
-        for (const item of items.slice(0, 5)) {
-          const row = document.createElement("li");
-          const text = document.createElement("b");
-          const status = document.createElement("span");
-          text.textContent = item.text;
-          status.textContent = item.status === "failed" ? "failed · retry?" : item.status;
-          if (item.error) status.title = item.error;
-          row.append(text, status);
-          if (item.status === "failed") {
-            const retry = document.createElement("button");
-            retry.type = "button";
-            retry.textContent = "Retry";
-            retry.addEventListener("click", async () => {
-              try {
-                await request("/api/message/retry", {
-                  method: "POST",
-                  body: JSON.stringify({ id: item.id })
-                });
-                await poll();
-              } catch (error) {
-                notice(byId("messageNotice"), error.message, true);
-              }
-            });
-            row.append(retry);
-          }
-          list.append(row);
-        }
       }
 
       byId("loginForm").addEventListener("submit", async (event) => {
@@ -382,18 +330,6 @@
           } catch (error) { notice(loginNotice, error.message, true); }
         });
       }
-      byId("messageForm").addEventListener("submit", async (event) => {
-        event.preventDefault();
-        const text = byId("messageText").value.trim();
-        try {
-          await request("/api/message", { method: "POST", body: JSON.stringify({ text }) });
-          byId("messageText").value = "";
-          notice(byId("messageNotice"), "Queued; the bot will send it when online.");
-          await poll();
-        } catch (error) {
-          notice(byId("messageNotice"), error.message, true);
-        }
-      });
     })();
   </script>
 </body>

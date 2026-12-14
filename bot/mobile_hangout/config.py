@@ -1,6 +1,7 @@
 import os
 from dataclasses import dataclass
 from pathlib import Path
+from urllib.parse import urlsplit
 
 from dotenv import load_dotenv
 
@@ -22,6 +23,7 @@ class HangoutSettings:
     youtube_max_file_bytes: int
     instagram_group_id: str = ""
     database_url: str = ""
+    instagram_dm_username: str = "fabarizz.here_"
 
     @classmethod
     def from_env(cls) -> "HangoutSettings":
@@ -42,6 +44,15 @@ class HangoutSettings:
             and not database_url
         ):
             raise ValueError("SUPABASE_DB_URL is required for this deployment.")
+        if database_url:
+            parsed_database_url = urlsplit(database_url)
+            if parsed_database_url.scheme not in {"postgres", "postgresql"}:
+                raise ValueError(
+                    "SUPABASE_DB_URL must be a PostgreSQL connection URI "
+                    "(postgresql://...), not an HTTPS Supabase project URL."
+                )
+            if not parsed_database_url.netloc:
+                raise ValueError("SUPABASE_DB_URL must include a PostgreSQL hostname.")
 
         database_path = Path(os.getenv("BOT_DATABASE_PATH", str(ROOT / "data" / "hangout.sqlite3")))
         if not database_path.is_absolute():
@@ -69,4 +80,8 @@ class HangoutSettings:
             youtube_max_file_bytes=youtube_max_file_bytes,
             instagram_group_id=os.getenv("INSTAGRAM_GROUP_ID", "").strip(),
             database_url=database_url,
+            instagram_dm_username=os.getenv(
+                "INSTAGRAM_DM_USERNAME",
+                "fabarizz.here_",
+            ).strip().lstrip("@"),
         )

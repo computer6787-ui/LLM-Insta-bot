@@ -1,3 +1,4 @@
+import asyncio
 import hmac
 import json
 import logging
@@ -6,73 +7,77 @@ import secrets
 import signal
 import subprocess
 import sys
-import threading
-import time
-from datetime import datetime, timedelta, timezone
-from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from datetime import datetime, timezone
 from pathlib import Path
+from typing import Protocol
 from urllib.parse import urlsplit
 
+import aiofiles
+import aiofiles.os
+import aiofiles.ospath
+from aiohttp import web
 from dotenv import load_dotenv
 
 from bot.mobile_hangout.config import HangoutSettings
-from bot.mobile_hangout.control import ControlQueue
-from bot.mobile_hangout.storage import HangoutStore
-
 
 ROOT = Path(__file__).resolve().parent
 SESSION_SECONDS = 4 * 60 * 60
 MAX_BODY_BYTES = 16 * 1024
 
 
+class _Supervisor(Protocol):
+    async def start(self) -> None: ...
+
+    async def stop(self) -> None: ...
+
+    def status(self) -> dict[str, object]: ...
+
+
 class BotSupervisor:
     def __init__(self, root: Path = ROOT):
         self.root = root
-        self._lock = threading.Lock()
-        self.process: subprocess.Popen | None = None
+        self._lock = asyncio.Lock()
+        self.process: asyncio.subprocess.Process | None = None
 
-    def start(self) -> None:
-        with self._lock:
-            if self.process is not None and self.process.poll() is None:
+    async def start(self) -> None:
+        async with self._lock:
+            if self.process is not None and self.process.returncode is None:
                 return
-            flags = (
-                subprocess.CREATE_NEW_PROCESS_GROUP
-                if os.name == "nt"
-                else 0
-            )
-            self.process = subprocess.Popen(
-                [sys.executable, str(self.root / "main.py")],
+            flags = subprocess.CREATE_NEW_PROCESS_GROUP if os.name == "nt" else 0
+            self.process = await asyncio.create_subprocess_exec(
+                sys.executable,
+                str(self.root / "main.py"),
                 cwd=self.root,
-                stdin=subprocess.DEVNULL,
-                stdout=subprocess.DEVNULL,
-                stderr=subprocess.DEVNULL,
+                stdin=asyncio.subprocess.DEVNULL,
+                stdout=asyncio.subprocess.DEVNULL,
+                stderr=asyncio.subprocess.DEVNULL,
                 creationflags=flags,
             )
             logging.info("Started bot process pid=%s.", self.process.pid)
 
-    def stop(self) -> None:
-        with self._lock:
+    async def stop(self) -> None:
+        async with self._lock:
             process = self.process
-            if process is None or process.poll() is not None:
+            if process is None or process.returncode is not None:
                 return
             try:
                 if os.name == "nt":
                     process.send_signal(signal.CTRL_BREAK_EVENT)
                 else:
                     process.send_signal(signal.SIGINT)
-                process.wait(timeout=20)
-            except (OSError, subprocess.TimeoutExpired):
+                await asyncio.wait_for(process.wait(), timeout=20)
+            except (OSError, asyncio.TimeoutError):
                 process.terminate()
                 try:
-                    process.wait(timeout=5)
-                except subprocess.TimeoutExpired:
+                    await asyncio.wait_for(process.wait(), timeout=5)
+                except asyncio.TimeoutError:
                     process.kill()
-                    process.wait()
+                    await process.wait()
             logging.info("Stopped bot process pid=%s.", process.pid)
 
     def status(self) -> dict[str, object]:
         process = self.process
-        running = process is not None and process.poll() is None
+        running = process is not None and process.returncode is None
         return {
             "running": running,
             "pid": process.pid if running and process else None,
@@ -83,24 +88,22 @@ class ControlApplication:
     def __init__(
         self,
         *,
-        supervisor: BotSupervisor,
-        store: HangoutStore,
-        queue: ControlQueue,
+        supervisor: _Supervisor,
+        mute_file: Path,
         admin_username: str,
         admin_password: str,
         allowed_origin: str,
         log_path: Path,
     ):
         self.supervisor = supervisor
-        self.store = store
-        self.queue = queue
+        self.mute_file = mute_file
         self.admin_username = admin_username
         self.admin_password = admin_password
         self.allowed_origin = allowed_origin.rstrip("/")
         self.log_path = log_path
         self.sessions: dict[str, float] = {}
         self.login_attempts: dict[str, list[float]] = {}
-        self.lock = threading.Lock()
+        self.lock = asyncio.Lock()
 
     @classmethod
     def from_env(cls) -> "ControlApplication":
@@ -133,21 +136,21 @@ class ControlApplication:
         log_path = log_dir / os.getenv("LOG_FILE", "bot.log")
         return cls(
             supervisor=BotSupervisor(),
-            store=HangoutStore(settings.database_path, settings.database_url),
-            queue=ControlQueue(
-                settings.database_path.parent / "control.sqlite3",
-                settings.database_url,
-            ),
+            mute_file=settings.database_path.parent / "auto_muted_until.txt",
             admin_username=username,
             admin_password=password,
             allowed_origin=origin,
             log_path=log_path,
         )
 
-    def valid_login(self, username: str, password: str, remote: str) -> str | None:
-        now = time.monotonic()
-        with self.lock:
-            attempts = [stamp for stamp in self.login_attempts.get(remote, []) if now - stamp < 60]
+    async def valid_login(self, username: str, password: str, remote: str) -> str | None:
+        now = asyncio.get_running_loop().time()
+        async with self.lock:
+            attempts = [
+                stamp
+                for stamp in self.login_attempts.get(remote, [])
+                if now - stamp < 60
+            ]
             self.login_attempts[remote] = attempts
             self.sessions = {
                 session: expiry
@@ -163,196 +166,213 @@ class ControlApplication:
         ):
             return None
         token = secrets.token_urlsafe(32)
-        with self.lock:
+        async with self.lock:
             self.sessions[token] = now + SESSION_SECONDS
         return token
 
-    def valid_session(self, token: str) -> bool:
-        now = time.monotonic()
-        with self.lock:
+    async def valid_session(self, token: str) -> bool:
+        now = asyncio.get_running_loop().time()
+        async with self.lock:
             expiry = self.sessions.get(token)
             if expiry is None or expiry <= now:
                 self.sessions.pop(token, None)
                 return False
             return True
 
-    def revoke_session(self, token: str) -> None:
-        with self.lock:
+    async def revoke_session(self, token: str) -> None:
+        async with self.lock:
             self.sessions.pop(token, None)
 
-    def logs(self, limit: int = 150) -> list[str]:
-        if not self.log_path.is_file():
+    async def logs(self, limit: int = 150) -> list[str]:
+        if not await aiofiles.ospath.exists(str(self.log_path)):
             return []
         try:
-            with self.log_path.open("rb") as log_file:
-                log_file.seek(0, os.SEEK_END)
-                size = log_file.tell()
-                log_file.seek(max(0, size - 64 * 1024))
-                lines = log_file.read().decode("utf-8", errors="replace").splitlines()
+            async with aiofiles.open(self.log_path, "rb") as log_file:
+                await log_file.seek(0, os.SEEK_END)
+                size = await log_file.tell()
+                await log_file.seek(max(0, size - 64 * 1024))
+                lines = (await log_file.read()).decode(
+                    "utf-8",
+                    errors="replace",
+                ).splitlines()
             return lines[-max(1, min(limit, 200)):]
         except OSError:
             logging.exception("Could not read the configured bot log file.")
             return []
 
-    def status(self) -> dict[str, object]:
-        muted_until = self.store.get_state("auto_muted_until", "") or ""
-        is_muted = muted_until == "permanent"
-        if muted_until and not is_muted:
+    async def status(self) -> dict[str, object]:
+        muted_until = ""
+        if await aiofiles.ospath.exists(str(self.mute_file)):
+            async with aiofiles.open(
+                self.mute_file,
+                "r",
+                encoding="utf-8",
+            ) as file:
+                muted_until = (await file.read()).strip()
+        muted = muted_until == "permanent"
+        if muted_until and not muted:
             try:
-                is_muted = datetime.fromisoformat(muted_until) > datetime.now(timezone.utc)
+                muted = datetime.fromisoformat(muted_until) > datetime.now(timezone.utc)
             except ValueError:
-                self.store.set_state("auto_muted_until", "")
+                logging.error("Ignoring invalid auto_muted_until value in local state.")
+                await aiofiles.os.makedirs(str(self.mute_file.parent), exist_ok=True)
+                async with aiofiles.open(
+                    self.mute_file,
+                    "w",
+                    encoding="utf-8",
+                ) as file:
+                    await file.write("")
                 muted_until = ""
         return {
             **self.supervisor.status(),
-            "muted": is_muted,
+            "muted": muted,
             "muted_until": muted_until,
-            "messages": self.queue.recent(10),
-            "logs": self.logs(),
+            "logs": await self.logs(),
         }
 
 
-def make_handler(app: ControlApplication):
-    class ControlHandler(BaseHTTPRequestHandler):
-        server_version = "HangoutControl/1.0"
+def make_app(app: ControlApplication) -> web.Application:
+    application = web.Application(client_max_size=MAX_BODY_BYTES)
 
-        def log_message(self, format_string: str, *args) -> None:
-            logging.info("Control API %s - %s", self.address_string(), format_string % args)
+    def apply_headers(response: web.Response, request: web.Request) -> web.Response:
+        origin = request.headers.get("Origin", "").rstrip("/")
+        if origin and hmac.compare_digest(origin, app.allowed_origin):
+            response.headers["Access-Control-Allow-Origin"] = app.allowed_origin
+            response.headers["Vary"] = "Origin"
+        response.headers["Access-Control-Allow-Headers"] = "Authorization, Content-Type"
+        response.headers["Access-Control-Allow-Methods"] = "GET, POST, OPTIONS"
+        response.headers["Cache-Control"] = "no-store"
+        return response
 
-        def _headers(self, status: int, length: int, content_type: str = "application/json") -> None:
-            origin = self.headers.get("Origin", "").rstrip("/")
-            self.send_response(status)
-            if origin and hmac.compare_digest(origin, app.allowed_origin):
-                self.send_header("Access-Control-Allow-Origin", app.allowed_origin)
-                self.send_header("Vary", "Origin")
-            self.send_header("Access-Control-Allow-Headers", "Authorization, Content-Type")
-            self.send_header("Access-Control-Allow-Methods", "GET, POST, OPTIONS")
-            self.send_header("Cache-Control", "no-store")
-            self.send_header("Content-Type", content_type)
-            self.send_header("Content-Length", str(length))
-            self.end_headers()
+    def json_response(
+        request: web.Request,
+        status: int,
+        payload: dict[str, object],
+    ) -> web.Response:
+        return apply_headers(web.json_response(payload, status=status), request)
 
-        def _json(self, status: int, payload: dict[str, object]) -> None:
-            body = json.dumps(payload, ensure_ascii=False).encode("utf-8")
-            self._headers(status, len(body))
-            self.wfile.write(body)
+    async def parse_body(request: web.Request) -> dict[str, object] | None:
+        try:
+            payload = json.loads(await request.read())
+        except (json.JSONDecodeError, UnicodeDecodeError, ValueError, web.HTTPRequestEntityTooLarge):
+            return None
+        return payload if isinstance(payload, dict) else None
 
-        def _body(self) -> dict[str, object] | None:
-            try:
-                length = int(self.headers.get("Content-Length", "0"))
-            except ValueError:
-                return None
-            if length <= 0 or length > MAX_BODY_BYTES:
-                return None
-            try:
-                payload = json.loads(self.rfile.read(length))
-            except (UnicodeDecodeError, json.JSONDecodeError):
-                return None
-            return payload if isinstance(payload, dict) else None
+    async def authorized(request: web.Request) -> str | None:
+        scheme, _, token = request.headers.get("Authorization", "").partition(" ")
+        if scheme.casefold() == "bearer" and await app.valid_session(token):
+            return token
+        return None
 
-        def _authorized(self) -> bool:
-            scheme, _, token = self.headers.get("Authorization", "").partition(" ")
-            if scheme.casefold() != "bearer" or not app.valid_session(token):
-                self._json(401, {"error": "Login required."})
-                return False
-            return True
-
-        def do_OPTIONS(self) -> None:
-            origin = self.headers.get("Origin", "").rstrip("/")
+    async def handler(request: web.Request) -> web.StreamResponse:
+        path = request.path
+        if request.method == "OPTIONS":
+            origin = request.headers.get("Origin", "").rstrip("/")
             if not origin or not hmac.compare_digest(origin, app.allowed_origin):
-                self._json(403, {"error": "Origin not allowed."})
-                return
-            self._headers(204, 0)
+                return json_response(request, 403, {"error": "Origin not allowed."})
+            return apply_headers(web.Response(status=204), request)
 
-        def do_POST(self) -> None:
-            path = urlsplit(self.path).path
-            body = self._body()
-            if body is None:
-                self._json(400, {"error": "Invalid JSON request."})
-                return
-            if path == "/api/login":
-                username = body.get("username")
-                password = body.get("password")
-                if not isinstance(username, str) or not isinstance(password, str):
-                    self._json(400, {"error": "Username and password are required."})
-                    return
-                token = app.valid_login(username, password, self.client_address[0])
-                if token is None:
-                    self._json(401, {"error": "Login failed or rate limit reached."})
-                    return
-                self._json(200, {"token": token, "expires_in": SESSION_SECONDS})
-                return
-            if not self._authorized():
-                return
-            if path == "/api/logout":
-                _, _, token = self.headers.get("Authorization", "").partition(" ")
-                app.revoke_session(token)
-                self._json(200, {"ok": True})
-                return
-            if path == "/api/bot":
-                action = body.get("action")
-                if action == "start":
-                    app.supervisor.start()
-                elif action == "stop":
-                    app.supervisor.stop()
-                elif action == "restart":
-                    app.supervisor.stop()
-                    app.supervisor.start()
-                else:
-                    self._json(400, {"error": "Action must be start, stop, or restart."})
-                    return
-                self._json(200, app.supervisor.status())
-                return
-            if path == "/api/mute":
-                muted = body.get("muted")
-                if not isinstance(muted, bool):
-                    self._json(400, {"error": "Muted must be true or false."})
-                    return
-                app.store.set_state(
-                    "auto_muted_until",
-                    "permanent" if muted else "",
-                )
-                self._json(200, {"muted": muted})
-                return
-            if path == "/api/message":
-                text = body.get("text")
-                if not isinstance(text, str) or not text.strip() or len(text.strip()) > 900:
-                    self._json(400, {"error": "Message must be 1–900 characters."})
-                    return
-                message_id = app.queue.enqueue(text.strip())
-                self._json(202, {"id": message_id, "status": "pending"})
-                return
-            if path == "/api/message/retry":
-                message_id = body.get("id")
-                if type(message_id) is not int or message_id <= 0:
-                    self._json(400, {"error": "A valid message id is required."})
-                    return
-                if not app.queue.retry(message_id):
-                    self._json(409, {"error": "Only failed messages can be retried."})
-                    return
-                self._json(202, {"id": message_id, "status": "pending"})
-                return
-            self._json(404, {"error": "Not found."})
-
-        def do_GET(self) -> None:
-            path = urlsplit(self.path).path
-            if path == "/healthz":
-                body = b"ok"
-                self._headers(200, len(body), "text/plain; charset=utf-8")
-                self.wfile.write(body)
-                return
+        if request.method == "GET":
             if path in {"/", "/index.html"}:
-                body = (ROOT / "web" / "index.html").read_bytes()
-                self._headers(200, len(body), "text/html; charset=utf-8")
-                self.wfile.write(body)
-                return
+                async with aiofiles.open(ROOT / "web" / "index.html", "rb") as file:
+                    body = await file.read()
+                response = web.Response(
+                    body=body,
+                    content_type="text/html",
+                    charset="utf-8",
+                )
+                return apply_headers(response, request)
+            if path == "/healthz":
+                return apply_headers(
+                    web.Response(text="ok", content_type="text/plain", charset="utf-8"),
+                    request,
+                )
             if path != "/api/status":
-                self._json(404, {"error": "Not found."})
-                return
-            if self._authorized():
-                self._json(200, app.status())
+                return json_response(request, 404, {"error": "Not found."})
+            if await authorized(request) is None:
+                return json_response(request, 401, {"error": "Login required."})
+            return json_response(request, 200, await app.status())
 
-    return ControlHandler
+        if request.method != "POST":
+            return json_response(request, 404, {"error": "Not found."})
+
+        body = await parse_body(request)
+        if body is None:
+            return json_response(request, 400, {"error": "Invalid JSON request."})
+        if path == "/api/login":
+            username = body.get("username")
+            password = body.get("password")
+            if not isinstance(username, str) or not isinstance(password, str):
+                return json_response(
+                    request,
+                    400,
+                    {"error": "Username and password are required."},
+                )
+            token = await app.valid_login(
+                username,
+                password,
+                request.remote or "",
+            )
+            if token is None:
+                return json_response(
+                    request,
+                    401,
+                    {"error": "Login failed or rate limit reached."},
+                )
+            return json_response(
+                request,
+                200,
+                {"token": token, "expires_in": SESSION_SECONDS},
+            )
+
+        token = await authorized(request)
+        if token is None:
+            return json_response(request, 401, {"error": "Login required."})
+        if path == "/api/logout":
+            await app.revoke_session(token)
+            return json_response(request, 200, {"ok": True})
+        if path == "/api/bot":
+            action = body.get("action")
+            if action == "start":
+                await app.supervisor.start()
+            elif action == "stop":
+                await app.supervisor.stop()
+            elif action == "restart":
+                await app.supervisor.stop()
+                await app.supervisor.start()
+            else:
+                return json_response(
+                    request,
+                    400,
+                    {"error": "Action must be start, stop, or restart."},
+                )
+            return json_response(request, 200, app.supervisor.status())
+        if path == "/api/mute":
+            muted = body.get("muted")
+            if not isinstance(muted, bool):
+                return json_response(request, 400, {"error": "Muted must be true or false."})
+            await aiofiles.os.makedirs(str(app.mute_file.parent), exist_ok=True)
+            async with aiofiles.open(
+                app.mute_file,
+                "w",
+                encoding="utf-8",
+            ) as file:
+                await file.write("permanent" if muted else "")
+            return json_response(request, 200, {"muted": muted})
+        return json_response(request, 404, {"error": "Not found."})
+
+    application.router.add_route("*", "/", handler)
+    application.router.add_route("*", "/{tail:.*}", handler)
+
+    async def lifecycle(_: web.Application):
+        await app.supervisor.start()
+        try:
+            yield
+        finally:
+            await app.supervisor.stop()
+
+    application.cleanup_ctx.append(lifecycle)
+    return application
 
 
 def main() -> None:
@@ -362,17 +382,7 @@ def main() -> None:
     )
     app = ControlApplication.from_env()
     port = int(os.getenv("PORT", os.getenv("CONTROL_SERVER_PORT", "8765")))
-    server = ThreadingHTTPServer(("0.0.0.0", port), make_handler(app))
-    server.daemon_threads = True
-    app.supervisor.start()
-    logging.info("Control dashboard and API listening on port %s.", port)
-    try:
-        server.serve_forever()
-    except KeyboardInterrupt:
-        logging.info("Control API stopping.")
-    finally:
-        server.server_close()
-        app.supervisor.stop()
+    web.run_app(make_app(app), host="0.0.0.0", port=port)
 
 
 if __name__ == "__main__":
