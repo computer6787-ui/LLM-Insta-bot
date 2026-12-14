@@ -217,7 +217,7 @@ Unknown commands return a short `/help` hint.
 | Command | Example |
 | --- | --- |
 | `/gif [mood]` | `/gif clutch win` |
-| `/yt [link]` | `/yt https://youtu.be/...` |
+| `/yt [link]` | `/yt (yt vid link)` |
 
 ## Docker
 

@@ -39,7 +39,7 @@ COMMANDS = (
     CommandSpec("remember", "/remember [text]", "/remember lord at 2%", "Save/list a joke", "remember", "🧠 INSIDE JOKES"),
     CommandSpec("forget", "/forget [text]", "/forget lord at 2%", "Delete a joke", "forget", "🧠 INSIDE JOKES"),
     CommandSpec("gif", "/gif [mood]", "/gif clutch win", "Find a GIF", "gif", "🎬 MEDIA"),
-    CommandSpec("yt", "/yt [link]", "/yt https://youtu.be/...", "Share a clip", "youtube", "🎬 MEDIA"),
+    CommandSpec("yt", "/yt [link]", "/yt (yt link)...", "Share a clip", "youtube", "🎬 MEDIA"),
 )
 
 
