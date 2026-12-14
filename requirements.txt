@@ -1,6 +1,7 @@
 # Bot
 discord.py
 python-dotenv
+psycopg[binary,pool]>=3.2,<4
 litellm
 aiohttp
 aiofiles

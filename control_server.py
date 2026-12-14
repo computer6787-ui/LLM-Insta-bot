@@ -133,8 +133,11 @@ class ControlApplication:
         log_path = log_dir / os.getenv("LOG_FILE", "bot.log")
         return cls(
             supervisor=BotSupervisor(),
-            store=HangoutStore(settings.database_path),
-            queue=ControlQueue(settings.database_path.parent / "control.sqlite3"),
+            store=HangoutStore(settings.database_path, settings.database_url),
+            queue=ControlQueue(
+                settings.database_path.parent / "control.sqlite3",
+                settings.database_url,
+            ),
             admin_username=username,
             admin_password=password,
             allowed_origin=origin,

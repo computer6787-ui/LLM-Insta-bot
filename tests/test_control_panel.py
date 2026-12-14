@@ -2,6 +2,7 @@ import json
 import threading
 import unittest
 from concurrent.futures import ThreadPoolExecutor
+from contextlib import contextmanager
 from http.server import ThreadingHTTPServer
 from pathlib import Path
 from tempfile import TemporaryDirectory
@@ -35,6 +36,26 @@ class FakeSupervisor:
 
     def stop(self):
         self.running = False
+
+
+class FakeQueueCursor:
+    def __init__(self, row=None, rowcount=1):
+        self.row = row
+        self.rowcount = rowcount
+
+    def fetchone(self):
+        return self.row
+
+
+class FakePostgresQueueConnection:
+    def __init__(self):
+        self.queries = []
+
+    def execute(self, query, parameters=()):
+        self.queries.append((query, parameters))
+        if query.startswith("SELECT"):
+            return FakeQueueCursor({"id": 7, "text": "hello"})
+        return FakeQueueCursor(rowcount=1)
 
 
 class ControlPanelTests(unittest.TestCase):
@@ -222,6 +243,19 @@ class ControlPanelTests(unittest.TestCase):
 
         claims = [result for result in results if result is not None]
         self.assertEqual(claims, [(message_id, "one time claim")])
+
+    def test_postgres_queue_claim_uses_skip_locked_without_sqlite_transaction(self):
+        connection = FakePostgresQueueConnection()
+        self.queue.database.is_postgres = True
+
+        @contextmanager
+        def fake_connection():
+            yield connection
+
+        self.queue._connection = fake_connection
+        self.assertEqual(self.queue.claim_next(), (7, "hello"))
+        self.assertIn("FOR UPDATE SKIP LOCKED", connection.queries[0][0])
+        self.assertNotIn("BEGIN IMMEDIATE", [query for query, _ in connection.queries])
 
     def test_preflight_rejects_unconfigured_web_origins(self):
         request = Request(

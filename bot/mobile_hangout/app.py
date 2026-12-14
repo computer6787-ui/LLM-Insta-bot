@@ -34,14 +34,15 @@ def inbox_poll_delay(
 class HangoutApp:
     def __init__(self, settings: HangoutSettings, ai_settings: AISettings):
         self.settings = settings
-        self.store = HangoutStore(settings.database_path)
+        self.store = HangoutStore(settings.database_path, settings.database_url)
         self._thread_stores: dict[int, HangoutStore] = {}
         self._thread_commands: dict[int, CommandHandler] = {}
         self._inbox_started_at = ""
         self.instagram = InstagramClient(settings)
         self.brain = AIBrain(ai_settings)
         self.control_queue = ControlQueue(
-            settings.database_path.parent / "control.sqlite3"
+            settings.database_path.parent / "control.sqlite3",
+            settings.database_url,
         )
         self._klipy: KlipyService | None = None
         self.youtube = YouTubeService(settings)
@@ -265,7 +266,11 @@ class HangoutApp:
         store = self._thread_stores.get(thread_id)
         if store is None:
             path = self.settings.database_path.parent / "inbox" / f"{thread_id}.sqlite3"
-            store = HangoutStore(path)
+            store = HangoutStore(
+                path,
+                self.settings.database_url,
+                schema=f"inbox_{thread_id}",
+            )
             self._thread_stores[thread_id] = store
         return store
 

@@ -1,10 +1,10 @@
 import json
-import sqlite3
 from contextlib import contextmanager
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from typing import Generator, Iterable, TypedDict
 
+from .database import Database, DatabaseConnection
 from .models import Member
 
 
@@ -23,9 +23,14 @@ class _PlayerStats(TypedDict):
 
 
 class HangoutStore:
-    def __init__(self, path: Path):
+    def __init__(
+        self,
+        path: Path,
+        database_url: str = "",
+        schema: str = "public",
+    ):
         self.path = Path(path)
-        self.path.parent.mkdir(parents=True, exist_ok=True)
+        self.database = Database(self.path, database_url, schema)
         with self._connection() as connection:
             connection.executescript(
                 """
@@ -88,20 +93,10 @@ class HangoutStore:
                 """
             )
 
-    def _connect(self) -> sqlite3.Connection:
-        connection = sqlite3.connect(self.path, timeout=10)
-        connection.row_factory = sqlite3.Row
-        connection.execute("PRAGMA foreign_keys = ON")
-        return connection
-
     @contextmanager
-    def _connection(self) -> Generator[sqlite3.Connection, None, None]:
-        connection = self._connect()
-        try:
-            with connection:
-                yield connection
-        finally:
-            connection.close()
+    def _connection(self) -> Generator[DatabaseConnection, None, None]:
+        with self.database.connection() as connection:
+            yield connection
 
     def get_state(self, key: str, default: str | None = None) -> str | None:
         with self._connection() as connection:
@@ -182,8 +177,9 @@ class HangoutStore:
         with self._connection() as connection:
             cursor = connection.execute(
                 """
-                INSERT OR IGNORE INTO messages(message_id, user_id, username, text, sent_at, is_bot)
+                INSERT INTO messages(message_id, user_id, username, text, sent_at, is_bot)
                 VALUES(?, ?, ?, ?, ?, ?)
+                ON CONFLICT DO NOTHING
                 """,
                 (message_id, user_id, username, text, sent_at, int(is_bot)),
             )
@@ -198,8 +194,9 @@ class HangoutStore:
             for message_id, user_id, username, text, sent_at, is_bot in messages:
                 cursor = connection.execute(
                     """
-                    INSERT OR IGNORE INTO messages(message_id, user_id, username, text, sent_at, is_bot)
+                    INSERT INTO messages(message_id, user_id, username, text, sent_at, is_bot)
                     VALUES(?, ?, ?, ?, ?, ?)
+                    ON CONFLICT DO NOTHING
                     """,
                     (message_id, user_id, username, text, sent_at, int(is_bot)),
                 )
@@ -213,16 +210,21 @@ class HangoutStore:
         before: str | None = None,
     ) -> list[tuple[str, str]]:
         with self._connection() as connection:
+            order_by = (
+                "sent_at DESC, message_id DESC"
+                if self.database.is_postgres
+                else "sent_at DESC, rowid DESC"
+            )
             if before is None:
                 rows = connection.execute(
                     "SELECT username, text FROM messages "
-                    "ORDER BY sent_at DESC, rowid DESC LIMIT ?",
+                    f"ORDER BY {order_by} LIMIT ?",
                     (limit,),
                 ).fetchall()
             else:
                 rows = connection.execute(
                     "SELECT username, text FROM messages WHERE sent_at < ? "
-                    "ORDER BY sent_at DESC, rowid DESC LIMIT ?",
+                    f"ORDER BY {order_by} LIMIT ?",
                     (before, limit),
                 ).fetchall()
         return [(row["username"], row["text"]) for row in reversed(rows)]
@@ -247,13 +249,19 @@ class HangoutStore:
     def create_squad(self, starts_at: str, created_by: str) -> int:
         now = datetime.now(timezone.utc).isoformat()
         with self._connection() as connection:
-            cursor = connection.execute(
-                "INSERT INTO squad_events(starts_at, created_by, created_at) VALUES(?, ?, ?)",
-                (starts_at, created_by, now),
-            )
-        if cursor.lastrowid is None:
-            raise RuntimeError("SQLite did not return the new squad event ID.")
-        return cursor.lastrowid
+            query = "INSERT INTO squad_events(starts_at, created_by, created_at) VALUES(?, ?, ?)"
+            if self.database.is_postgres:
+                row = connection.execute(
+                    query + " RETURNING id",
+                    (starts_at, created_by, now),
+                ).fetchone()
+                if row is None:
+                    raise RuntimeError("Postgres did not return the new squad event ID.")
+                return int(row["id"])
+            cursor = connection.execute(query, (starts_at, created_by, now))
+            if cursor.lastrowid is None:
+                raise RuntimeError("SQLite did not return the new squad event ID.")
+            return cursor.lastrowid
 
     def latest_squad(self) -> dict[str, object] | None:
         with self._connection() as connection:
@@ -265,8 +273,8 @@ class HangoutStore:
     def join_squad(self, squad_id: int, user_id: str, username: str, role: str) -> bool:
         with self._connection() as connection:
             cursor = connection.execute(
-                "INSERT OR IGNORE INTO squad_members(squad_id, user_id, username, role) "
-                "VALUES(?, ?, ?, ?)",
+                "INSERT INTO squad_members(squad_id, user_id, username, role) "
+                "VALUES(?, ?, ?, ?) ON CONFLICT DO NOTHING",
                 (squad_id, user_id, username, role),
             )
         return cursor.rowcount == 1
@@ -275,7 +283,7 @@ class HangoutStore:
         with self._connection() as connection:
             rows = connection.execute(
                 "SELECT username, role, user_id FROM squad_members "
-                "WHERE squad_id = ? ORDER BY rowid",
+                "WHERE squad_id = ? ORDER BY user_id",
                 (squad_id,),
             ).fetchall()
         return [(row["username"], row["role"], row["user_id"]) for row in rows]
@@ -392,7 +400,8 @@ class HangoutStore:
     def remember(self, text: str) -> bool:
         with self._connection() as connection:
             cursor = connection.execute(
-                "INSERT OR IGNORE INTO memories(text, created_at) VALUES(?, ?)",
+                "INSERT INTO memories(text, created_at) VALUES(?, ?) "
+                "ON CONFLICT DO NOTHING",
                 (text, datetime.now(timezone.utc).isoformat()),
             )
         return cursor.rowcount == 1

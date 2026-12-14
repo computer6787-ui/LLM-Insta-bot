@@ -51,16 +51,22 @@ be disabled with `AUTO_POSTS_ENABLED=false`. YouTube clips default to at most
 
 ## Render hosting
 
-The Render Blueprint in `render.yaml` creates one Docker Web Service for the
-bot, authenticated control API, and dashboard. It also attaches a persistent
-disk at `/var/data` for the Instagram session, SQLite databases, and logs.
-Deploy it from Render by creating a Blueprint Instance for this repository.
-The Blueprint uses a paid Starter service and a 1 GB disk; a free, sleeping
-service is not suitable for an always-on Instagram poller.
+The Render Blueprint in `render.yaml` creates one free Docker Web Service for
+the bot, authenticated control API, and dashboard. Supabase Postgres stores
+bot state, inbox histories, and the control-message queue, so those survive
+Render's free-service spin-downs and redeploys. The bot itself will be offline
+while Render has spun the service down.
 
-Enter these values when Render prompts for the Blueprint's unsynced variables.
-Use the values from your existing local `.env` for the Instagram session and
-AI endpoint; do not upload or copy the `.env` file itself.
+Create a Supabase project, then deploy the Blueprint from Render by connecting
+this repository. In Supabase, open **Connect** and choose the **Transaction
+pooler** connection string. Add it in Render as `SUPABASE_DB_URL`; do not paste
+it into chat or commit it. The app creates its tables and per-inbox schemas on
+first start. Existing local SQLite data is not copied automatically; the new
+Supabase database starts empty.
+
+Enter these values in Render for the Blueprint's unsynced variables. Use your
+existing `.env` values for Instagram and AI credentials; do not upload or copy
+the `.env` file itself.
 
 | Render variable | Purpose |
 | --- | --- |
@@ -71,6 +77,7 @@ AI endpoint; do not upload or copy the `.env` file itself.
 | `KLIPY_API_KEY` | Optional; enables GIFs and automatic memes. |
 | `CONTROL_ADMIN_USERNAME` | Username for the private dashboard. |
 | `CONTROL_ADMIN_PASSWORD` | Unique password, at least 12 characters. |
+| `SUPABASE_DB_URL` | Supabase Postgres Transaction Pooler URI; keep it secret. |
 
 After deployment, open the service's `https://…onrender.com` URL and sign in.
 On the first start, the bot logs the visible group names and IDs, then exits
@@ -79,13 +86,14 @@ the dashboard's recent logs, add it as `INSTAGRAM_GROUP_ID` in the Render
 environment, and redeploy. The ID must belong to a group visible to the bot
 account. The dashboard then starts with the bot process and shows its logs.
 
-Keep the Render disk attached: deleting it loses the saved session, selected
-group, chat history, and control-message queue. Instagram may still require
-manual verification or reject an unofficial client session. The dashboard
-uses the same HTTPS origin as the API, so no tunnel or `CONTROL_PANEL_ORIGIN`
-setting is needed. Use the authenticated panel to start/stop/restart the bot,
-mute/unmute scheduled posts, view logs, and queue a message. `/mute` and
-`/unmute` are not chat commands.
+The free Render service sleeps after 15 minutes without inbound traffic and
+loses its local logs/session file on spin-down. The Instagram session cookie is
+provided again from Render's environment on startup; persistent bot data stays
+in Supabase. Instagram may still require manual verification or reject an
+unofficial client session. The dashboard uses the same HTTPS origin as the API,
+so no tunnel or `CONTROL_PANEL_ORIGIN` setting is needed. Use the authenticated
+panel to start/stop/restart the bot, mute/unmute scheduled posts, view logs, and
+queue a message. `/mute` and `/unmute` are not chat commands.
 
 Run the AI brain in the terminal first:
 

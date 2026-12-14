@@ -1,14 +1,15 @@
-import sqlite3
 from contextlib import contextmanager
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Generator
 
+from .database import Database, DatabaseConnection
+
 
 class ControlQueue:
-    def __init__(self, path: Path):
+    def __init__(self, path: Path, database_url: str = ""):
         self.path = Path(path)
-        self.path.parent.mkdir(parents=True, exist_ok=True)
+        self.database = Database(self.path, database_url)
         with self._connection() as connection:
             connection.execute(
                 """
@@ -25,16 +26,20 @@ class ControlQueue:
             )
 
     @contextmanager
-    def _connection(self) -> Generator[sqlite3.Connection, None, None]:
-        connection = sqlite3.connect(self.path, timeout=10)
-        try:
-            with connection:
-                yield connection
-        finally:
-            connection.close()
+    def _connection(self) -> Generator[DatabaseConnection, None, None]:
+        with self.database.connection() as connection:
+            yield connection
 
     def enqueue(self, text: str) -> int:
         with self._connection() as connection:
+            if self.database.is_postgres:
+                row = connection.execute(
+                    "INSERT INTO control_outbox(text, created_at) VALUES (?, ?) RETURNING id",
+                    (text, datetime.now(timezone.utc).isoformat()),
+                ).fetchone()
+                if row is None:
+                    raise RuntimeError("Postgres did not return the control message ID.")
+                return int(row["id"])
             cursor = connection.execute(
                 "INSERT INTO control_outbox(text, created_at) VALUES (?, ?)",
                 (text, datetime.now(timezone.utc).isoformat()),
@@ -43,12 +48,18 @@ class ControlQueue:
 
     def claim_next(self) -> tuple[int, str] | None:
         with self._connection() as connection:
-            connection.row_factory = sqlite3.Row
-            connection.execute("BEGIN IMMEDIATE")
-            row = connection.execute(
-                "SELECT id, text FROM control_outbox "
-                "WHERE status = 'pending' ORDER BY id LIMIT 1"
-            ).fetchone()
+            if self.database.is_postgres:
+                row = connection.execute(
+                    "SELECT id, text FROM control_outbox "
+                    "WHERE status = 'pending' ORDER BY id LIMIT 1 "
+                    "FOR UPDATE SKIP LOCKED"
+                ).fetchone()
+            else:
+                connection.execute("BEGIN IMMEDIATE")
+                row = connection.execute(
+                    "SELECT id, text FROM control_outbox "
+                    "WHERE status = 'pending' ORDER BY id LIMIT 1"
+                ).fetchone()
             if row is None:
                 return None
             updated = connection.execute(
@@ -95,7 +106,6 @@ class ControlQueue:
 
     def recent(self, limit: int = 10) -> list[dict[str, object]]:
         with self._connection() as connection:
-            connection.row_factory = sqlite3.Row
             rows = connection.execute(
                 "SELECT id, text, status, created_at, sent_at, error "
                 "FROM control_outbox ORDER BY id DESC LIMIT ?",

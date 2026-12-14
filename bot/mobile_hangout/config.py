@@ -21,6 +21,7 @@ class HangoutSettings:
     youtube_max_duration_seconds: int
     youtube_max_file_bytes: int
     instagram_group_id: str = ""
+    database_url: str = ""
 
     @classmethod
     def from_env(cls) -> "HangoutSettings":
@@ -35,6 +36,12 @@ class HangoutSettings:
             raise ValueError("MEMBER_REFRESH_SECONDS must not be shorter than the message poll interval.")
         if youtube_max_duration_seconds <= 0 or youtube_max_file_bytes <= 0:
             raise ValueError("YouTube clip duration and size limits must be positive.")
+        database_url = os.getenv("SUPABASE_DB_URL", "").strip()
+        if (
+            os.getenv("SUPABASE_DB_REQUIRED", "false").strip().lower() == "true"
+            and not database_url
+        ):
+            raise ValueError("SUPABASE_DB_URL is required for this deployment.")
 
         database_path = Path(os.getenv("BOT_DATABASE_PATH", str(ROOT / "data" / "hangout.sqlite3")))
         if not database_path.is_absolute():
@@ -61,4 +68,5 @@ class HangoutSettings:
             youtube_max_duration_seconds=youtube_max_duration_seconds,
             youtube_max_file_bytes=youtube_max_file_bytes,
             instagram_group_id=os.getenv("INSTAGRAM_GROUP_ID", "").strip(),
+            database_url=database_url,
         )
