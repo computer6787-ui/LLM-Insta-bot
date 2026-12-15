@@ -3385,5 +3385,55 @@
                        "Spear Strike",
                        "Supreme Warrior"
                    ]
+    },
+    {
+        "name": "Dori",
+        "roles": [
+            "Mage"
+        ],
+        "lanes": [
+            "Mid"
+        ],
+        "specialties": [
+            "Poke",
+            "Crowd Control"
+        ],
+        "ratings": {
+            "offense": 6,
+            "durability": 4,
+            "abilityEffects": 8,
+            "difficulty": 3
+        },
+        "skills": [
+            "Merry Mark",
+            "Timid Courage",
+            "Banner Twirl",
+            "Starlit Parade"
+        ]
+    },
+    {
+        "name": "Noctis",
+        "roles": [
+            "Fighter"
+        ],
+        "lanes": [
+            "Exp"
+        ],
+        "specialties": [
+            "Chase",
+            "Damage"
+        ],
+        "ratings": {
+            "offense": 8,
+            "durability": 6,
+            "abilityEffects": 5,
+            "difficulty": 7
+        },
+        "skills": [
+            "Unquenched",
+            "Falling Star",
+            "Chasing Light",
+            "The Mist"
+        ]
     }
 ]
