@@ -79,6 +79,8 @@ class FakeInstagramClient(Client):
 
     async def direct_threads(self, amount=20, thread_message_limit=None):
         self.direct_threads_calls.append((amount, thread_message_limit))
+        if amount == 0:
+            return self.available_threads
         return self.available_threads[:amount]
 
     async def direct_thread(self, thread_id, amount=20):
@@ -155,7 +157,7 @@ class HangoutCoreTests(unittest.TestCase):
                 self.assertIsNone(_final_reply(content))
 
     @staticmethod
-    def make_settings(session_file, session_id="", instagram_group_id=""):
+    def make_settings(session_file, session_id=""):
         return HangoutSettings(
             session_id=session_id,
             session_file=session_file,
@@ -167,7 +169,6 @@ class HangoutCoreTests(unittest.TestCase):
             klipy_api_key="",
             youtube_max_duration_seconds=300,
             youtube_max_file_bytes=20 * 1024 * 1024,
-            instagram_group_id=instagram_group_id,
         )
 
     @classmethod
@@ -196,6 +197,48 @@ class HangoutCoreTests(unittest.TestCase):
 
             asyncio.run(run())
 
+    def test_secondary_group_commands_use_their_own_thread_without_rescheduling(self):
+        async def run():
+            with TemporaryDirectory() as temp_dir:
+                app = self.make_app(temp_dir)
+                app.instagram.cl = FakeInstagramClient()
+                app.instagram.cl.username = "squad_bot"
+                app.instagram.logged_in = True
+                app.instagram._thread_id = 101
+                app.instagram._group_thread_ids = [101, 202]
+                app.send_text = AsyncMock()
+                app.scheduler.note_human_message = AsyncMock()
+                message = GroupMessage(
+                    "secondary-group-1",
+                    "member-1",
+                    "/unknown",
+                    "2026-12-14T05:03:00+00:00",
+                    False,
+                    False,
+                    thread_id=202,
+                    is_group=True,
+                )
+
+                await app._handle_message_reply(message, "rafi")
+
+                self.assertTrue(
+                    any(
+                        call.args[0] == "Unknown command—try /help."
+                        and call.kwargs.get("thread_id") == 202
+                        for call in app.send_text.await_args_list
+                    )
+                )
+                self.assertTrue(
+                    all(
+                        call.kwargs.get("thread_id") == 202
+                        for call in app.send_text.await_args_list
+                    )
+                )
+                app.scheduler.note_human_message.assert_not_awaited()
+                self.assertIsNot(app._thread_commands[202].store, app.store)
+
+        asyncio.run(run())
+
     def test_hero_catalog_includes_roster_roles_skills_and_specs(self):
         async def run():
             games = GameService(
@@ -215,6 +258,32 @@ class HangoutCoreTests(unittest.TestCase):
                     for hero in catalog
                 )
             )
+
+        asyncio.run(run())
+
+    def test_group_discovery_registers_every_visible_group_and_keeps_primary_selection(self):
+        async def run():
+            with TemporaryDirectory() as temp_dir:
+                session_file = Path(temp_dir) / "instagram_session.json"
+                store = HangoutStore(Path(temp_dir) / "hangout.sqlite3")
+                await store.set_state("instagram_thread_id", "202")
+                groups = [
+                    SimpleNamespace(id="101", is_group=True, thread_title="First"),
+                    SimpleNamespace(id="202", is_group=True, thread_title="Scheduled"),
+                ]
+                client = FakeInstagramClient()
+                client.available_threads = groups
+                adapter = InstagramClient(
+                    self.make_settings(session_file),
+                    client,
+                )
+                adapter.logged_in = True
+
+                await adapter.select_group(store)
+
+                self.assertEqual(adapter.group_thread_ids, (101, 202))
+                self.assertEqual(adapter.thread_id, 202)
+                self.assertEqual(client.direct_threads_calls, [(0, 1)])
 
         asyncio.run(run())
 
@@ -278,6 +347,40 @@ class HangoutCoreTests(unittest.TestCase):
                 self.assertIn("No active tic-tac-toe match", expired)
 
             asyncio.run(run())
+
+    def test_realtime_event_accepts_a_discovered_non_primary_group(self):
+        async def run():
+            client = FakeInstagramClient()
+            client._user_id = 99
+            adapter = InstagramClient(self.make_settings(Path("session.json")), client)
+            adapter.logged_in = True
+            adapter._thread_id = 202
+            adapter._group_thread_ids = [202, 303]
+            timestamp = int(
+                datetime(2026, 12, 14, 5, 0, tzinfo=timezone.utc).timestamp()
+                * 1_000_000
+            )
+
+            message = await adapter.fetch_realtime_message(
+                {
+                    "message": {
+                        "path": "/direct_v2/threads/303/items/12345",
+                        "item_id": "12345",
+                        "user_id": "2",
+                        "text": "Hi from the second group",
+                        "timestamp": str(timestamp),
+                        "is_sent_by_viewer": False,
+                    }
+                }
+            )
+
+            self.assertIsNotNone(message)
+            self.assertEqual(message.thread_id, 303)
+            self.assertTrue(message.is_group)
+            self.assertEqual(message.text, "Hi from the second group")
+            self.assertEqual(client.direct_message_calls, [])
+
+        asyncio.run(run())
 
     def test_hangman_reveals_letters_awards_persistent_stats_point(self):
         with TemporaryDirectory() as temp_dir:
@@ -623,6 +726,7 @@ class HangoutCoreTests(unittest.TestCase):
                 app.instagram.cl.authorization_data = {"ds_user_id": "99"}
                 app.instagram.cl.username = "squad_bot"
                 app.instagram.logged_in = True
+                app.instagram._thread_id = 101
                 fetch_members = AsyncMock(
                     side_effect=[
                         [Member("1", "rafi", "Rafi"), Member("99", "squad_bot", "Bot")],
@@ -1489,6 +1593,7 @@ class HangoutCoreTests(unittest.TestCase):
         with patch("bot.mobile_hangout.config.load_dotenv"), patch.dict(os.environ, {}, clear=True):
             settings = HangoutSettings.from_env()
         self.assertFalse(hasattr(settings, "thread_id"))
+        self.assertFalse(hasattr(settings, "instagram_group_id"))
         self.assertFalse(hasattr(settings, "ambient_reply_chance"))
         self.assertEqual(settings.youtube_max_duration_seconds, 300)
         self.assertEqual(settings.instagram_dm_username, "fabarizz.here_")
@@ -1763,56 +1868,6 @@ class HangoutCoreTests(unittest.TestCase):
 
         asyncio.run(run())
 
-    def test_group_picker_uses_configured_group_without_terminal_input(self):
-        async def run():
-            with TemporaryDirectory() as temp_dir:
-                session_file = Path(temp_dir) / "instagram_session.json"
-                store = HangoutStore(Path(temp_dir) / "hangout.sqlite3")
-                group = SimpleNamespace(id="987654", is_group=True)
-                client = FakeInstagramClient()
-                client.known_threads["987654"] = group
-                adapter = InstagramClient(
-                    self.make_settings(session_file, instagram_group_id="987654"),
-                    client,
-                )
-                adapter.logged_in = True
-
-                with patch("builtins.input", side_effect=AssertionError("must not prompt")):
-                    await adapter.select_group(store)
-
-                self.assertEqual(adapter.thread_id, 987654)
-                self.assertEqual(await store.get_state("instagram_thread_id"), "987654")
-
-        asyncio.run(run())
-
-    def test_group_picker_falls_back_when_configured_group_is_invalid(self):
-        async def run():
-            with TemporaryDirectory() as temp_dir:
-                session_file = Path(temp_dir) / "instagram_session.json"
-                store = HangoutStore(Path(temp_dir) / "hangout.sqlite3")
-                group = SimpleNamespace(
-                    id="987654",
-                    is_group=True,
-                    thread_title="ML Squad",
-                    users=[],
-                )
-                client = FakeInstagramClient()
-                client.available_threads = [group]
-                adapter = InstagramClient(
-                    self.make_settings(session_file, instagram_group_id="1"),
-                    client,
-                )
-                adapter.logged_in = True
-
-                with self.assertLogs(level=logging.WARNING) as captured:
-                    await adapter.select_group(store)
-
-                self.assertIn("choosing a visible group instead", captured.output[0])
-                self.assertEqual(adapter.thread_id, 987654)
-                self.assertEqual(await store.get_state("instagram_thread_id"), "987654")
-
-        asyncio.run(run())
-
     def test_group_picker_does_not_swallow_instagram_challenge(self):
         async def run():
             with TemporaryDirectory() as temp_dir:
@@ -2027,6 +2082,39 @@ class HangoutCoreTests(unittest.TestCase):
 
         asyncio.run(run())
 
+    def test_fixed_posts_are_sent_to_every_discovered_group(self):
+        async def run():
+            stores = {101: FakeStore(), 202: FakeStore()}
+            send_text = AsyncMock()
+            app = SimpleNamespace(
+                store=stores[101],
+                instagram=SimpleNamespace(group_thread_ids=(101, 202)),
+                store_for_thread=lambda thread_id: stores[thread_id],
+                send_text=send_text,
+            )
+            scheduler = HangoutScheduler(app)
+
+            with patch(
+                "bot.mobile_hangout.scheduler.random.choice",
+                side_effect=lambda messages: messages[0],
+            ):
+                await scheduler._send_fixed_post_if_due(
+                    datetime(2026, 12, 14, 6, 1, tzinfo=DHAKA_TZ)
+                )
+
+            self.assertEqual(
+                [call.kwargs["thread_id"] for call in send_text.await_args_list],
+                [101, 202],
+            )
+            self.assertEqual(
+                [call.args[0] for call in send_text.await_args_list],
+                [FIXED_POSTS[6][0], FIXED_POSTS[6][0]],
+            )
+            self.assertEqual(stores[101].state["fixed_post_sent_06"], "2026-12-14")
+            self.assertEqual(stores[202].state["fixed_post_sent_06"], "2026-12-14")
+
+        asyncio.run(run())
+
     def test_fixed_post_is_not_retried_after_unknown_send_outcome(self):
         async def run():
             store = FakeStore()
@@ -2159,6 +2247,85 @@ class HangoutCoreTests(unittest.TestCase):
             )
             self.assertFalse(posted)
             send_text.assert_not_awaited()
+
+        asyncio.run(run())
+
+    def test_automatic_topic_posts_are_sent_to_every_discovered_group(self):
+        async def run():
+            stores = {101: FakeStore(), 202: FakeStore()}
+            stores[101].next_tag_member = AsyncMock(return_value=None)
+            stores[101].recent_chat = AsyncMock(return_value=[])
+            send_text = AsyncMock()
+            scheduler = HangoutScheduler(
+                SimpleNamespace(
+                    store=stores[101],
+                    instagram=SimpleNamespace(group_thread_ids=(101, 202)),
+                    store_for_thread=lambda thread_id: stores[thread_id],
+                    brain=SimpleNamespace(
+                        reply=AsyncMock(return_value="What's your favorite role?")
+                    ),
+                    send_text=send_text,
+                )
+            )
+
+            posted = await scheduler._make_auto_post(
+                datetime(2026, 12, 14, 8, 0, tzinfo=DHAKA_TZ)
+            )
+
+            self.assertTrue(posted)
+            self.assertEqual(
+                [call.kwargs["thread_id"] for call in send_text.await_args_list],
+                [101, 202],
+            )
+            self.assertEqual(
+                [call.args[0] for call in send_text.await_args_list],
+                ["What's your favorite role?"] * 2,
+            )
+
+        asyncio.run(run())
+
+    def test_automatic_greetings_and_gifs_are_sent_to_every_discovered_group(self):
+        async def run():
+            member = Member("1", "rafi", "Rafi")
+            store = FakeStore()
+            store.next_tag_member = AsyncMock(return_value=member)
+            store.recent_chat = AsyncMock(return_value=[])
+            send_text = AsyncMock()
+            send_gif = AsyncMock()
+            app = SimpleNamespace(
+                store=store,
+                instagram=SimpleNamespace(group_thread_ids=(101, 202)),
+                store_for_thread=lambda thread_id: FakeStore(),
+                brain=SimpleNamespace(
+                    reply=AsyncMock(return_value="Good morning, squad!")
+                ),
+                klipy=SimpleNamespace(
+                    find_new_gif=AsyncMock(
+                        return_value=SimpleNamespace(
+                            video_url="https://static.klipy.com/meme.mp4",
+                            gif_id="gif-1",
+                        )
+                    )
+                ),
+                send_text=send_text,
+                send_gif=send_gif,
+            )
+            scheduler = HangoutScheduler(app)
+
+            with patch("bot.mobile_hangout.scheduler.random.random", return_value=0.1):
+                posted = await scheduler._make_auto_post(
+                    datetime(2026, 12, 14, 8, 0, tzinfo=DHAKA_TZ)
+                )
+
+            self.assertTrue(posted)
+            self.assertEqual(
+                [call.kwargs["thread_id"] for call in send_text.await_args_list],
+                [101, 202],
+            )
+            self.assertEqual(
+                [call.kwargs["thread_id"] for call in send_gif.await_args_list],
+                [101, 202],
+            )
 
         asyncio.run(run())
 

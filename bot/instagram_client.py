@@ -61,6 +61,8 @@ class InstagramClient:
         self._call_lock = asyncio.Lock()
         self.logged_in = False
         self._thread_id: int | None = None
+        self._group_thread_ids: list[int] = []
+        self._visible_threads: list[Any] | None = None
         self._dm_thread_id: int | None = None
         self._dm_username = ""
         self._thread_is_group: dict[int, bool] = {}
@@ -142,65 +144,50 @@ class InstagramClient:
 
     async def select_group(self, store: HangoutStore) -> None:
         self._require_login()
-        configured_id = self.config.instagram_group_id
-        if configured_id:
-            try:
-                thread_id = self._parse_thread_id(configured_id)
-            except RuntimeError:
-                logging.warning(
-                    "INSTAGRAM_GROUP_ID=%r is invalid; choosing a visible group instead.",
-                    configured_id,
-                )
-            else:
-                try:
-                    thread = await self._call(self.cl.direct_thread, thread_id, amount=1)
-                except DirectThreadNotFound:
-                    logging.warning(
-                        "Configured Instagram group id=%s is unavailable; choosing a visible group instead.",
-                        thread_id,
-                    )
-                else:
-                    if thread.is_group:
-                        self._thread_id = thread_id
-                        self._thread_is_group[thread_id] = True
-                        await self._save_selected_group(store, thread_id)
-                        logging.info("Using configured Instagram group id=%s.", thread_id)
-                        return
-                    logging.warning(
-                        "Configured Instagram thread id=%s is not a group; choosing a visible group instead.",
-                        thread_id,
-                    )
+        self._thread_id = None
+        self._group_thread_ids.clear()
+        self._visible_threads = None
+        self._thread_is_group.clear()
 
+        threads = await self._load_visible_threads()
+        groups = [thread for thread in threads if thread.is_group]
+        for group in groups:
+            self._register_group(self._parse_thread_id(group.id))
+
+        selected_id: int | None = None
         group_file = self.config.database_path.parent / "instagram_group_id.txt"
         if await aiofiles.ospath.exists(str(group_file)):
             async with aiofiles.open(group_file, "r", encoding="utf-8") as file:
                 saved_id = (await file.read()).strip()
         else:
             saved_id = await store.get_state("instagram_thread_id", "") or ""
-        if saved_id:
+        try:
+            saved_thread_id = self._parse_thread_id(saved_id) if saved_id else None
+        except RuntimeError:
+            saved_thread_id = None
+        if saved_thread_id is not None and saved_thread_id in self._group_thread_ids:
+            selected_id = saved_thread_id
+        elif saved_thread_id is not None:
             try:
-                thread_id = int(saved_id)
-                thread = await self._call(self.cl.direct_thread, thread_id, amount=1)
-            except (ValueError, DirectThreadNotFound):
-                logging.warning("The saved Instagram group is no longer available; choose again.")
+                thread = await self._call(
+                    self.cl.direct_thread,
+                    saved_thread_id,
+                    amount=1,
+                )
+            except DirectThreadNotFound:
+                logging.warning(
+                    "The saved Instagram group is no longer available; choosing a visible group."
+                )
             else:
                 if thread.is_group:
-                    self._thread_id = thread_id
-                    self._thread_is_group[thread_id] = True
-                    return
-                logging.warning("The saved Instagram conversation is not a group; choose again.")
-            await store.set_state("instagram_thread_id", "")
-            await aiofiles.os.makedirs(str(group_file.parent), exist_ok=True)
-            async with aiofiles.open(group_file, "w", encoding="utf-8") as file:
-                await file.write("")
+                    self._register_group(saved_thread_id)
+                    selected_id = saved_thread_id
+                else:
+                    logging.warning(
+                        "The saved Instagram conversation is not a group; choosing a visible group."
+                    )
 
-        threads = await self._call(
-            self.cl.direct_threads,
-            amount=100,
-            thread_message_limit=1,
-        )
-        groups = [thread for thread in threads if thread.is_group]
-        if not groups:
+        if not self._group_thread_ids:
             raise RuntimeError(
                 "No Instagram group chats are visible. Add the bot account to a group, then restart."
             )
@@ -210,17 +197,38 @@ class InstagramClient:
             thread_id = self._parse_thread_id(thread.id)
             logging.info("Available Instagram group: title=%r id=%s", title, thread_id)
 
-        selected = groups[0]
-        self._thread_id = self._parse_thread_id(selected.id)
-        self._thread_is_group[self._thread_id] = True
+        if selected_id is None:
+            selected_id = self._group_thread_ids[0]
+        self._thread_id = selected_id
+        title = next(
+            (
+                (thread.thread_title or "").strip() or "Unnamed group"
+                for thread in groups
+                if self._parse_thread_id(thread.id) == selected_id
+            ),
+            "Saved primary group",
+        )
         await self._save_selected_group(store, self._thread_id)
-        title = (selected.thread_title or "").strip() or "Unnamed group"
         logging.info(
-            "Automatically selected first visible Instagram group: title=%r id=%s. "
-            "Set INSTAGRAM_GROUP_ID to select another group.",
+            "Monitoring %s visible Instagram groups. Primary group for automatic-post timing is title=%r id=%s.",
+            len(self._group_thread_ids),
             title,
             self._thread_id,
         )
+
+    async def _load_visible_threads(self) -> list[Any]:
+        if self._visible_threads is None:
+            self._visible_threads = await self._call(
+                self.cl.direct_threads,
+                amount=0,
+                thread_message_limit=1,
+            )
+        return self._visible_threads
+
+    def _register_group(self, thread_id: int) -> None:
+        if thread_id not in self._group_thread_ids:
+            self._group_thread_ids.append(thread_id)
+        self._thread_is_group[thread_id] = True
 
     async def select_dm_thread(self) -> None:
         self._require_login()
@@ -261,11 +269,14 @@ class InstagramClient:
                         "the configured username."
                     )
 
-        threads = await self._call(
-            self.cl.direct_threads,
-            amount=100,
-            thread_message_limit=1,
-        )
+        if self._visible_threads is None:
+            threads = await self._call(
+                self.cl.direct_threads,
+                amount=100,
+                thread_message_limit=1,
+            )
+        else:
+            threads = self._visible_threads
         for thread in threads:
             if thread.is_group:
                 continue
@@ -365,7 +376,7 @@ class InstagramClient:
             logging.debug("Ignoring Instagram realtime event without message identifiers.")
             return None
         resolved_thread_id, message_id = reference
-        if resolved_thread_id == self.thread_id:
+        if resolved_thread_id in self.group_thread_ids:
             is_group = True
             username = ""
         elif resolved_thread_id == self._dm_thread_id:
@@ -636,6 +647,12 @@ class InstagramClient:
     @property
     def dm_thread_id(self) -> int | None:
         return self._dm_thread_id
+
+    @property
+    def group_thread_ids(self) -> tuple[int, ...]:
+        if self._group_thread_ids:
+            return tuple(self._group_thread_ids)
+        return (self._thread_id,) if self._thread_id is not None else ()
 
     def _require_login(self) -> None:
         if not self.logged_in:

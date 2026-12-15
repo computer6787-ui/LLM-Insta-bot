@@ -9,7 +9,7 @@ import aiofiles.ospath
 from bot.instagram_client import InstagramChallengeError, InstagramSendOutcomeUnknown
 
 from .ai_brain import DHAKA_TZ
-from .media import MediaError
+from .media import GifResult, MediaError
 
 
 FIXED_POSTS = {
@@ -173,16 +173,18 @@ class HangoutScheduler:
 
         slot_key = f"fixed_post_sent_{local_now.hour:02d}"
         post_date = local_now.date().isoformat()
-        recorded_state = await self.app.store.get_state(slot_key, "")
-        if recorded_state in {post_date, f"unknown:{post_date}"}:
-            return
+        message = random.choice(messages)
+        for thread_id, store in self._scheduled_targets():
+            recorded_state = await store.get_state(slot_key, "")
+            if recorded_state in {post_date, f"unknown:{post_date}"}:
+                continue
 
-        try:
-            await self.app.send_text(random.choice(messages))
-        except InstagramSendOutcomeUnknown:
-            await self.app.store.set_state(slot_key, f"unknown:{post_date}")
-            raise
-        await self.app.store.set_state(slot_key, post_date)
+            try:
+                await self._send_text(message, thread_id)
+            except InstagramSendOutcomeUnknown:
+                await store.set_state(slot_key, f"unknown:{post_date}")
+                raise
+            await store.set_state(slot_key, post_date)
 
     async def _tick(self, now: datetime) -> None:
         if not self.app.settings.automatic_posts_enabled:
@@ -295,7 +297,9 @@ class HangoutScheduler:
                 return
         except MediaError as error:
             logging.warning("Automatic KLIPY media unavailable: %s", error)
-            await self.app.send_text("Quick ML topic: what's your best role for tonight's squad?")
+            await self._send_text_to_all(
+                "Quick ML topic: what's your best role for tonight's squad?"
+            )
         await self.app.store.set_state("auto_waiting_since", now_utc.isoformat())
 
     async def _make_auto_post(self, now: datetime) -> bool:
@@ -313,11 +317,25 @@ class HangoutScheduler:
                 return False
             daypart = "morning" if 6 <= now.hour < 12 else "evening" if now.hour < 21 else "night"
             gif = await self.app.klipy.find_new_gif(f"Mobile Legends {daypart} meme")
-            await self.app.send_text(f"@{member.username} {line}")
-            try:
-                await self.app.send_gif(gif)
-            except MediaError as error:
-                logging.warning("Automatic KLIPY media unavailable: %s", error)
+            message = f"@{member.username} {line}"
+            for thread_id, _ in self._scheduled_targets():
+                try:
+                    await self._send_text(message, thread_id)
+                except InstagramSendOutcomeUnknown:
+                    logging.error(
+                        "Automatic post delivery outcome is unknown for group %s.",
+                        thread_id,
+                    )
+                    continue
+                try:
+                    await self._send_gif(gif, thread_id)
+                except InstagramSendOutcomeUnknown:
+                    logging.error(
+                        "Automatic GIF delivery outcome is unknown for group %s.",
+                        thread_id,
+                    )
+                except MediaError as error:
+                    logging.warning("Automatic KLIPY media unavailable: %s", error)
             return True
 
         topic = await self.app.brain.reply(
@@ -330,5 +348,37 @@ class HangoutScheduler:
         )
         if topic is None:
             return False
-        await self.app.send_text(topic)
+        await self._send_text_to_all(topic)
         return True
+
+    def _scheduled_targets(self):
+        instagram = getattr(self.app, "instagram", None)
+        thread_ids = getattr(instagram, "group_thread_ids", ())
+        if not thread_ids:
+            return ((None, self.app.store),)
+        return tuple(
+            (thread_id, self.app.store_for_thread(thread_id))
+            for thread_id in thread_ids
+        )
+
+    async def _send_text(self, text: str, thread_id: int | None) -> None:
+        if thread_id is None:
+            await self.app.send_text(text)
+        else:
+            await self.app.send_text(text, thread_id=thread_id)
+
+    async def _send_text_to_all(self, text: str) -> None:
+        for thread_id, _ in self._scheduled_targets():
+            try:
+                await self._send_text(text, thread_id)
+            except InstagramSendOutcomeUnknown:
+                logging.error(
+                    "Automatic post delivery outcome is unknown for group %s.",
+                    thread_id,
+                )
+
+    async def _send_gif(self, gif: GifResult, thread_id: int | None) -> None:
+        if thread_id is None:
+            await self.app.send_gif(gif)
+        else:
+            await self.app.send_gif(gif, thread_id=thread_id)

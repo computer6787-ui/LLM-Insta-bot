@@ -40,13 +40,13 @@ Create or edit `.env` and configure:
 | `KLIPY_API_KEY` | For GIFs/automatic memes | KLIPY API key. |
 
 After adding the bot's Instagram account to a group, the first startup
-automatically selects the first visible group for scheduled posts and saves its
-ID locally in `data/instagram_group_id.txt`. Set `INSTAGRAM_GROUP_ID` to select
-a different group. Set `INSTAGRAM_DM_USERNAME` to choose the one private
-conversation to monitor (defaults to `fabarizz.here_`). Its thread ID is saved
-locally in `data/instagram_dm_thread_id.txt`. Only new realtime messages from
-the selected group and DM are handled; other groups and DMs are ignored. The
-bot fetches only the message named by each realtime event and uses only its
+selects the previously saved primary group if it is still visible; otherwise
+it uses the first visible group. Scheduled posts are sent to every group
+visible in the inbox at startup; restart it after adding the account to a new
+group. Set `INSTAGRAM_DM_USERNAME` to choose the one private conversation to
+monitor (defaults to `fabarizz.here_`). Its thread ID is saved locally in
+`data/instagram_dm_thread_id.txt`. Other private conversations are ignored.
+The bot fetches only the message named by each realtime event and uses only its
 quoted reply as conversational context. Inbox polling is disabled; if realtime
 connectivity fails, the bot stops instead of silently waiting or polling.
 
@@ -105,11 +105,14 @@ the `.env` file itself.
 
 After deployment, open the service's `https://…onrender.com` URL and sign in.
 On the first start, the bot automatically chooses the first visible group and
-logs the available group IDs. To target a different group for scheduled posts,
-set `INSTAGRAM_GROUP_ID` to the actual ID (not the list position) in Render and
-redeploy. An invalid configured ID falls back to the first visible group. The
-bot monitors only the DM named by `INSTAGRAM_DM_USERNAME` (default
-`fabarizz.here_`) and ignores all other conversations.
+logs the available group IDs. It handles replies in every visible group, while
+scheduled posts are sent to all visible groups. The primary group controls
+automatic-post timing and is reused on later starts while it remains visible.
+If it is no longer available, the bot selects the first visible group. The bot
+monitors only the DM named by
+`INSTAGRAM_DM_USERNAME` (default `fabarizz.here_`) and ignores other private
+conversations. Restart after adding the account to a new group so it is
+discovered.
 
 The free Render service sleeps after 15 minutes without inbound traffic and
 loses its local logs/session file on spin-down. The Instagram session cookie is
@@ -144,10 +147,12 @@ session, local state files, SQLite data, and logs are ignored by Git. Never shar
 ## Behavior
 
 - Replies to slash commands, mentions, and replies to its own messages in the
-  selected group. It ignores replies to other members unless the bot is
-  mentioned; when mentioned in a reply, only the quoted message is added as
-  AI context. It also handles commands/direct messages in the selected private
-  conversation (`INSTAGRAM_DM_USERNAME`).
+  groups visible in the inbox at startup. Fixed and automatic scheduled posts
+  are sent to all those groups; the primary group controls automatic-post
+  timing. It ignores replies to other members unless the bot is mentioned;
+  when mentioned in a reply, only the quoted message is added as AI context.
+  It also handles commands/direct messages in the selected private conversation
+  (`INSTAGRAM_DM_USERNAME`).
 - `/unsend` is restricted to `@fabarizz.here_`; reply to a message with the
   command to unsend it. Instagram may reject messages the account cannot unsend.
 - Keeps games, stories, roster, and preferences in memory; they reset when the
@@ -263,8 +268,8 @@ Unknown commands return a short `/help` hint.
 ## Docker
 
 The Docker image uses Python 3.12 and the pinned dependency constraints. The
-bot automatically selects the first visible group unless `INSTAGRAM_GROUP_ID`
-is configured:
+bot reuses its saved primary group when visible, otherwise selecting the first
+visible group:
 
 ```powershell
 docker compose up --build bot
@@ -285,11 +290,11 @@ settings persist under `data/`; logs are mounted under `logs/`.
 
 1. Run the terminal AI check and ask a question; verify it uses the configured
    endpoint and Banglish personality.
-2. Start the bot and confirm the selected-group announcement. Send `/help` and
-   an unknown command in the selected group.
-3. Send a DM to the bot and a message in another group; confirm it handles the
-   DM and ignores the other group.
-4. In the selected group, test a mention and a reply to the bot; send an
+2. Start the bot and confirm the group announcements. Send `/help` and
+   an unknown command in the primary group.
+3. Send a DM to the bot and a message in another visible group; confirm it
+   handles both.
+4. In a group, test a mention and a reply to the bot; send an
    ordinary message without either and confirm it is ignored.
 5. Try `/squad 21:00`, `/join roam`, `/win`, `/lose`, and `/stats`.
 6. Try `/hero`, `/ttt`, `/ttt @name` and `/accept`, then `/hangman` with
