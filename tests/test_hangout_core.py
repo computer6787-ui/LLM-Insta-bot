@@ -896,11 +896,39 @@ class HangoutCoreTests(unittest.TestCase):
                 }
             )
 
-            client.direct_message.assert_awaited_once_with(202, 12345, amount=1)
+            client.direct_message.assert_awaited_once_with(202, 12345, amount=5)
             self.assertEqual(client.direct_threads_calls, [])
             self.assertEqual(message.text, "@squad_bot hi")
             self.assertEqual(message.thread_id, 202)
             self.assertTrue(message.is_group)
+
+        asyncio.run(run())
+
+    def test_incomplete_realtime_event_fetch_is_bounded(self):
+        async def run():
+            async def slow_fetch(*args, **kwargs):
+                await asyncio.sleep(10)
+
+            client = FakeInstagramClient()
+            client.direct_message = AsyncMock(side_effect=slow_fetch)
+            adapter = InstagramClient(self.make_settings(Path("session.json")), client)
+            adapter.logged_in = True
+            adapter._thread_id = 202
+            payload = {
+                "message": {
+                    "path": "/direct_v2/threads/202/items/12345",
+                    "item_id": "12345",
+                }
+            }
+
+            with patch(
+                "bot.instagram_client._REALTIME_MESSAGE_FETCH_TIMEOUT_SECONDS",
+                0.01,
+            ):
+                message = await adapter.fetch_realtime_message(payload)
+
+            self.assertIsNone(message)
+            client.direct_message.assert_awaited_once_with(202, 12345, amount=5)
 
         asyncio.run(run())
 

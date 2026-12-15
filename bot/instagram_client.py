@@ -43,6 +43,7 @@ _TRANSIENT_NETWORK_ERRORS = (
     ClientThrottledError,
     ConnectProxyError,
 )
+_REALTIME_MESSAGE_FETCH_TIMEOUT_SECONDS = 5.0
 
 
 class InstagramChallengeError(RuntimeError):
@@ -388,15 +389,24 @@ class InstagramClient:
         started = time.perf_counter()
         try:
             try:
-                direct_message = await self._call(
-                    self.cl.direct_message,
-                    resolved_thread_id,
-                    int(message_id),
-                    amount=1,
+                direct_message = await asyncio.wait_for(
+                    self._call(
+                        self.cl.direct_message,
+                        resolved_thread_id,
+                        int(message_id),
+                        amount=5,
+                    ),
+                    timeout=_REALTIME_MESSAGE_FETCH_TIMEOUT_SECONDS,
                 )
+            except asyncio.TimeoutError:
+                logging.debug(
+                    "Timed out fetching notified Instagram message %s; skipping it.",
+                    message_id,
+                )
+                return None
             except DirectMessageNotFound:
                 logging.debug(
-                    "The notified Instagram message %s is no longer the latest item.",
+                    "The notified Instagram message %s is not among the latest 5 items.",
                     message_id,
                 )
                 return None
