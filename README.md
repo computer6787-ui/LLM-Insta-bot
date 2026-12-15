@@ -54,7 +54,10 @@ be disabled with `AUTO_POSTS_ENABLED=false`. YouTube clips default to at most
 `YOUTUBE_MAX_DURATION_SECONDS` and `YOUTUBE_MAX_FILE_BYTES`. If YouTube requires
 sign-in verification for a download, the bot sends the original watch link
 instead; it does not bypass that check. Use `/gif [mood]` for short KLIPY
-animations.
+animations. Group member welcome and farewell announcements are checked on the
+member-refresh cycle and include a fixed, non-AI message plus a KLIPY animation;
+set `KLIPY_API_KEY` to enable those animations. The first roster read after
+startup establishes a baseline without announcing existing members.
 
 ## Render hosting
 
@@ -132,6 +135,8 @@ session, local state files, SQLite data, and logs are ignored by Git. Never shar
 - Replies to slash commands, mentions, and replies to its messages in the
   selected group, and handles commands/direct messages in the selected private
   conversation (`INSTAGRAM_DM_USERNAME`).
+- `/unsend` is restricted to `@fabarizz.here_`; reply to a message with the
+  command to unsend it. Instagram may reject messages the account cannot unsend.
 - Keeps recent chat context, games, stories, roster, and preferences in memory;
   they reset when the bot process restarts. Message text is never persisted.
   Seen message IDs are retained in a bounded local file to prevent duplicate

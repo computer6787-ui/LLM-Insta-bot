@@ -19,3 +19,4 @@ class GroupMessage:
     thread_id: int = 0
     is_group: bool = True
     username: str = ""
+    reply_message_id: str = ""

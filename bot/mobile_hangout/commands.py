@@ -12,6 +12,7 @@ from .models import GroupMessage
 
 
 ROLES = {"exp", "jungle", "mid", "gold", "roam"}
+UNSEND_ADMIN_USERNAME = "fabarizz.here_"
 
 
 @dataclass(frozen=True)
@@ -46,6 +47,7 @@ COMMANDS = (
     CommandSpec("forget", "/forget [text]", "/forget lord at 2%", "Delete a joke", "forget", "🧠 INSIDE JOKES"),
     CommandSpec("gif", "/gif [mood]", "/gif clutch win", "Find a GIF", "gif", "🎬 MEDIA"),
     CommandSpec("yt", "/yt [link]", "/yt (yt link)...", "Share a clip", "youtube", "🎬 MEDIA"),
+    CommandSpec("unsend", "/unsend (reply to a message)", "reply + /unsend", "Unsend a replied-to message (admin only)", "unsend", "🛠️ ADMIN"),
 )
 
 
@@ -340,6 +342,18 @@ class CommandHandler:
             return "Use a public HTTPS YouTube link."
         self.app.queue_youtube(arguments, thread_id=self.thread_id)
         return "Got the link—checking it now. I'll send the clip or a watch link here shortly."
+
+    async def unsend(self, message: GroupMessage, username: str, arguments: str) -> str:
+        if username.casefold().lstrip("@") != UNSEND_ADMIN_USERNAME:
+            return "Only @fabarizz.here_ can use /unsend."
+        if not message.reply_message_id:
+            return "Reply to the message you want to unsend, then type /unsend."
+        if not await self.app.instagram.unsend_message(
+            message.thread_id,
+            message.reply_message_id,
+        ):
+            return "Instagram couldn't unsend that message."
+        return "Message unsent."
 
     async def _send_text(self, text: str) -> None:
         if self.thread_id is None:

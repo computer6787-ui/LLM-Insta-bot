@@ -437,6 +437,17 @@ class InstagramClient:
                 time.perf_counter() - started,
             )
 
+    async def unsend_message(self, thread_id: int, message_id: str) -> bool:
+        self._require_login()
+        if not message_id.isdigit():
+            raise ValueError("Instagram message IDs must be numeric.")
+        return await self._call(
+            self.cl.direct_message_unsend,
+            thread_id,
+            int(message_id),
+            retry_network=False,
+        )
+
     @property
     def user_id(self) -> str:
         if not self.logged_in or not self.cl.user_id:
@@ -484,11 +495,14 @@ class InstagramClient:
             is_bot=message.is_sent_by_viewer is True,
             replies_to_bot=(
                 message.reply is not None
-                and message.reply.is_sent_by_viewer is True
+                and message.reply.user_id is not None
+                and self.cl.user_id is not None
+                and str(message.reply.user_id) == str(self.cl.user_id)
             ),
             thread_id=resolved_thread_id,
             is_group=is_group,
             username=username,
+            reply_message_id=str(message.reply.id) if message.reply is not None else "",
         )
 
     @staticmethod

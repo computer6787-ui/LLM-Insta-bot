@@ -1,6 +1,7 @@
 import asyncio
 import json
 import logging
+import random
 from collections import OrderedDict
 from datetime import datetime, timezone
 from pathlib import Path
@@ -78,6 +79,7 @@ class HangoutApp:
         self.settings = settings
         self.store = HangoutStore(settings.database_path, settings.database_url)
         self._members_by_id: dict[str, Member] = {}
+        self._group_members_initialized = False
         self._thread_stores: dict[int, HangoutStore] = {}
         self._reply_semaphore = asyncio.Semaphore(2)
         self._reply_tasks: set[asyncio.Task[None]] = set()
@@ -309,11 +311,20 @@ class HangoutApp:
     async def refresh_members(self) -> None:
         members = await self.instagram.fetch_members()
         changes = await self.store.update_members(members, self.instagram.user_id)
-        self._members_by_id = {
+        current_members = {
             member.user_id: member
             for member in members
             if member.user_id != self.instagram.user_id
         }
+        announce_changes = self._group_members_initialized
+        previous_members = self._members_by_id
+        self._members_by_id = current_members
+        self._group_members_initialized = True
+        if announce_changes:
+            for user_id in changes["joined"]:
+                await self._announce_member_change(current_members[user_id], joining=True)
+            for user_id in changes["left"]:
+                await self._announce_member_change(previous_members[user_id], joining=False)
         if any(changes.values()):
             logging.info(
                 "Group roster changed: joined=%s left=%s renamed=%s",
@@ -321,6 +332,38 @@ class HangoutApp:
                 len(changes["left"]),
                 len(changes["renamed"]),
             )
+
+    async def _announce_member_change(self, member: Member, joining: bool) -> None:
+        if joining:
+            message = random.choice(
+                (
+                    f"🚨 Plot twist: @{member.username} just entered the lobby! Hide the feed, "
+                    "queue the dramatic music, and save them a seat. Welcome to the chaos! 🎉",
+                    f"✨ A new legend has spawned: @{member.username}! The squad is now "
+                    "officially 37% more powerful. Welcome aboard! 🫡",
+                    f"📣 Everyone act casual—@{member.username} has arrived! Too late, "
+                    "the welcome committee is already making a scene. 🎊",
+                )
+            )
+            gif_query = "funny dramatic welcome celebration"
+        else:
+            message = random.choice(
+                (
+                    f"🎬 And just like that, @{member.username} exits the lobby. "
+                    "Cue the slow-motion wave and one unnecessarily dramatic soundtrack. Farewell! 👋",
+                    f"🫡 @{member.username} has left the battlefield! The squad will remember "
+                    "the brave taps, the missed pings, and the good times. Until next queue! 🥲",
+                    f"🚪 @{member.username} has left the chat—somebody close the lobby door "
+                    "before the dramatic wind gets in. You will be missed! 👋",
+                )
+            )
+            gif_query = "funny dramatic goodbye farewell"
+        await self.send_text(message)
+        try:
+            gif = await self.klipy.find_new_gif(gif_query)
+            await self.send_gif(gif)
+        except MediaError as error:
+            logging.warning("Automatic member-event GIF unavailable: %s", error)
 
     async def _bootstrap_recent_messages(self) -> None:
         messages = sorted(

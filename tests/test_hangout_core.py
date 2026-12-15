@@ -524,19 +524,133 @@ class HangoutCoreTests(unittest.TestCase):
                 )
 
                 with patch.object(app.instagram, "fetch_members", new=fetch_members):
-                    await app.refresh_members()
-                    self.assertEqual(app._members_by_id.keys(), {"1"})
                     with patch.object(
-                        app.store,
-                        "active_members",
-                        new=AsyncMock(side_effect=AssertionError("database lookup")),
-                    ):
-                        self.assertEqual(app._username_for(message), "rafi")
+                        app,
+                        "_announce_member_change",
+                        new=AsyncMock(),
+                    ) as announce:
+                        await app.refresh_members()
+                        self.assertEqual(app._members_by_id.keys(), {"1"})
+                        announce.assert_not_awaited()
+                        with patch.object(
+                            app.store,
+                            "active_members",
+                            new=AsyncMock(side_effect=AssertionError("database lookup")),
+                        ):
+                            self.assertEqual(app._username_for(message), "rafi")
 
-                    await app.refresh_members()
-                    self.assertEqual(app._members_by_id["1"].username, "rafi_new")
-                    self.assertEqual(app._members_by_id.keys(), {"1", "2"})
+                        await app.refresh_members()
+                        self.assertEqual(app._members_by_id["1"].username, "rafi_new")
+                        self.assertEqual(app._members_by_id.keys(), {"1", "2"})
+                        announce.assert_awaited_once_with(
+                            Member("2", "mina", "Mina"),
+                            joining=True,
+                        )
                     self.assertEqual(fetch_members.await_count, 2)
+
+        asyncio.run(run())
+
+    def test_member_join_and_leave_announcements_use_fixed_text_and_gifs(self):
+        async def run():
+            with TemporaryDirectory() as temp_dir:
+                app = self.make_app(temp_dir)
+                gif = GifResult("gif-1", "celebrate", "https://static.klipy.com/gif.mp4")
+                app._klipy = SimpleNamespace(find_new_gif=AsyncMock(return_value=gif))
+                app.send_text = AsyncMock()
+                app.send_gif = AsyncMock()
+
+                with patch(
+                    "bot.mobile_hangout.app.random.choice",
+                    side_effect=lambda choices: choices[0],
+                ):
+                    await app._announce_member_change(
+                        Member("1", "mina", "Mina"),
+                        joining=True,
+                    )
+                    await app._announce_member_change(
+                        Member("2", "rafi", "Rafi"),
+                        joining=False,
+                    )
+
+                self.assertIn("@mina", app.send_text.await_args_list[0].args[0])
+                self.assertIn("Welcome", app.send_text.await_args_list[0].args[0])
+                self.assertIn("@rafi", app.send_text.await_args_list[1].args[0])
+                self.assertIn("Farewell", app.send_text.await_args_list[1].args[0])
+                self.assertEqual(
+                    [call.args[0] for call in app._klipy.find_new_gif.await_args_list],
+                    [
+                        "funny dramatic welcome celebration",
+                        "funny dramatic goodbye farewell",
+                    ],
+                )
+                self.assertEqual(app.send_gif.await_count, 2)
+
+        asyncio.run(run())
+
+    def test_unsend_is_admin_only_and_targets_replied_message(self):
+        async def run():
+            with TemporaryDirectory() as temp_dir:
+                app = SimpleNamespace(
+                    store=HangoutStore(Path(temp_dir) / "hangout.sqlite3"),
+                    settings=SimpleNamespace(heroes_file=HEROES_FILE),
+                    instagram=SimpleNamespace(
+                        username="squad_bot",
+                        unsend_message=AsyncMock(return_value=True),
+                    ),
+                    brain=SimpleNamespace(reply=AsyncMock()),
+                    send_text=AsyncMock(),
+                )
+                handler = CommandHandler(app)
+                message = GroupMessage(
+                    "command-1",
+                    "admin-id",
+                    "/unsend",
+                    "2026-01-01T00:00:00+00:00",
+                    False,
+                    False,
+                    thread_id=123,
+                    reply_message_id="456",
+                )
+
+                await handler.handle(message, "Fabarizz.Here_")
+                app.instagram.unsend_message.assert_awaited_once_with(123, "456")
+                self.assertEqual(app.send_text.await_args.args[0], "Message unsent.")
+
+                await handler.handle(message, "another_user")
+                self.assertEqual(app.instagram.unsend_message.await_count, 1)
+                self.assertIn("Only @fabarizz.here_", app.send_text.await_args.args[0])
+                app.brain.reply.assert_not_awaited()
+
+        asyncio.run(run())
+
+    def test_instagram_reply_target_is_extracted_and_unsend_validates_id(self):
+        async def run():
+            with TemporaryDirectory() as temp_dir:
+                adapter = InstagramClient(self.make_settings(Path(temp_dir) / "session.json"))
+                adapter.logged_in = True
+                adapter.cl._user_id = 99
+                adapter.cl.direct_message_unsend = AsyncMock(return_value=True)
+                message = adapter._as_group_message(
+                    SimpleNamespace(
+                        id="command-1",
+                        user_id="1",
+                        text="/unsend",
+                        timestamp=datetime.now(timezone.utc),
+                        is_sent_by_viewer=False,
+                        reply=SimpleNamespace(
+                            id="456",
+                            user_id="99",
+                        ),
+                    ),
+                    thread_id=123,
+                )
+
+                self.assertEqual(message.reply_message_id, "456")
+                self.assertTrue(message.replies_to_bot)
+                self.assertTrue(await adapter.unsend_message(123, message.reply_message_id))
+                adapter.cl.direct_message_unsend.assert_awaited_once_with(123, 456)
+                with self.assertRaisesRegex(ValueError, "numeric"):
+                    await adapter.unsend_message(123, "not-an-id")
 
         asyncio.run(run())
 
