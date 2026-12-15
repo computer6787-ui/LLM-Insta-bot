@@ -17,6 +17,7 @@ from aiograpi.exceptions import (
     ClientRequestTimeout,
     ClientThrottledError,
     ConnectProxyError,
+    DirectMessageNotFound,
     DirectThreadNotFound,
     FeedbackRequired,
     LoginRequired,
@@ -305,40 +306,82 @@ class InstagramClient:
         async with aiofiles.open(path, "w", encoding="utf-8") as file:
             await file.write(str(thread_id))
 
-    async def fetch_messages(self) -> list[GroupMessage]:
-        self._require_login()
-        started = time.perf_counter()
+    @staticmethod
+    def realtime_message_reference(payload: Any) -> tuple[int, str] | None:
+        message = payload.get("message") if isinstance(payload, dict) else None
+        if not isinstance(message, dict):
+            return None
+
+        thread_id = message.get("thread_id")
+        message_id = (
+            message.get("item_id")
+            or message.get("message_id")
+            or message.get("id")
+        )
+        path = message.get("path")
+        if isinstance(path, str):
+            parts = path.strip("/").split("/")
+            try:
+                thread_index = parts.index("threads")
+                item_index = parts.index("items", thread_index + 1)
+            except ValueError:
+                pass
+            else:
+                if thread_index + 1 < item_index and item_index + 1 < len(parts):
+                    thread_id = parts[thread_index + 1]
+                    message_id = parts[item_index + 1]
+
+        if (
+            isinstance(thread_id, bool)
+            or not str(thread_id or "").isdigit()
+            or isinstance(message_id, bool)
+            or not str(message_id or "").isdigit()
+        ):
+            logging.debug("Ignoring Instagram realtime event without message identifiers.")
+            return None
+
+        resolved_thread_id = int(thread_id)
+        if resolved_thread_id <= 0 or int(message_id) <= 0:
+            return None
+        return resolved_thread_id, str(message_id)
+
+    async def fetch_realtime_message(self, payload: Any) -> GroupMessage | None:
+        reference = self.realtime_message_reference(payload)
+        if reference is None:
+            logging.debug("Ignoring Instagram realtime event without message identifiers.")
+            return None
+        resolved_thread_id, message_id = reference
+        if resolved_thread_id == self.thread_id:
+            is_group = True
+            username = ""
+        elif resolved_thread_id == self._dm_thread_id:
+            is_group = False
+            username = self._dm_username
+        else:
+            return None
+
         try:
-            group_messages = await self._call(
-                self.cl.direct_messages,
-                self.thread_id,
-                amount=8,
+            direct_message = await self._call(
+                self.cl.direct_message,
+                resolved_thread_id,
+                int(message_id),
+                amount=1,
             )
-            messages = [
-                self._as_group_message(message, self.thread_id, is_group=True)
-                for message in group_messages
-            ]
-            if self._dm_thread_id is not None:
-                dm_messages = await self._call(
-                    self.cl.direct_messages,
-                    self._dm_thread_id,
-                    amount=8,
-                )
-                messages.extend(
-                    self._as_group_message(
-                        message,
-                        self._dm_thread_id,
-                        is_group=False,
-                        username=self._dm_username,
-                    )
-                    for message in dm_messages
-                )
-            return messages
-        finally:
-            logging.info(
-                "Instagram inbox fetch took %.2f seconds.",
-                time.perf_counter() - started,
+        except DirectMessageNotFound:
+            logging.debug(
+                "The notified Instagram message %s is no longer the latest item.",
+                message_id,
             )
+            return None
+        if str(direct_message.id) != message_id:
+            logging.debug("Instagram returned a different item than the realtime event.")
+            return None
+        return self._as_group_message(
+            direct_message,
+            resolved_thread_id,
+            is_group=is_group,
+            username=username,
+        )
 
     async def connect_realtime(self, on_message: Callable[[Any], None]) -> None:
         self._require_login()
@@ -503,6 +546,11 @@ class InstagramClient:
             is_group=is_group,
             username=username,
             reply_message_id=str(message.reply.id) if message.reply is not None else "",
+            reply_text=(
+                message.reply.text
+                if message.reply is not None and message.reply.text is not None
+                else ""
+            ),
         )
 
     @staticmethod

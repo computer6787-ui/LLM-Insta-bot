@@ -30,7 +30,7 @@ from bot.instagram_client import (
     InstagramClient,
     InstagramSendOutcomeUnknown,
 )
-from bot.mobile_hangout.app import HangoutApp, _SeenMessageIds
+from bot.mobile_hangout.app import HangoutApp
 from bot.mobile_hangout.ai_brain import AISettings, _final_reply
 from bot.mobile_hangout.commands import COMMANDS, CommandHandler
 from bot.mobile_hangout.config import HangoutSettings
@@ -417,25 +417,6 @@ class HangoutCoreTests(unittest.TestCase):
 
         asyncio.run(run())
 
-    def test_seen_message_ids_persist_without_saving_message_content(self):
-        async def run():
-            with TemporaryDirectory() as temp_dir:
-                path = Path(temp_dir) / "seen_message_ids.json"
-                first_cache = _SeenMessageIds(path)
-                self.assertEqual(
-                    await first_cache.remember(["message-1", "message-2"]),
-                    {"message-1", "message-2"},
-                )
-
-                restarted_cache = _SeenMessageIds(path)
-                self.assertEqual(
-                    await restarted_cache.remember(["message-1", "message-3"]),
-                    {"message-3"},
-                )
-                self.assertNotIn("hello squad", path.read_text(encoding="utf-8"))
-
-        asyncio.run(run())
-
     def test_only_match_stats_and_memories_persist_between_store_instances(self):
         async def run():
             with TemporaryDirectory() as temp_dir:
@@ -640,12 +621,14 @@ class HangoutCoreTests(unittest.TestCase):
                         reply=SimpleNamespace(
                             id="456",
                             user_id="99",
+                            text="quoted message",
                         ),
                     ),
                     thread_id=123,
                 )
 
                 self.assertEqual(message.reply_message_id, "456")
+                self.assertEqual(message.reply_text, "quoted message")
                 self.assertTrue(message.replies_to_bot)
                 self.assertTrue(await adapter.unsend_message(123, message.reply_message_id))
                 adapter.cl.direct_message_unsend.assert_awaited_once_with(123, 456)
@@ -746,11 +729,11 @@ class HangoutCoreTests(unittest.TestCase):
 
         asyncio.run(run())
 
-    def test_selected_group_fetch_requests_eight_messages(self):
+    def test_realtime_event_fetches_only_its_selected_group_message(self):
         async def run():
             timestamp = datetime(2026, 12, 14, 5, 0, tzinfo=timezone.utc)
             group_message = SimpleNamespace(
-                id="selected-group-message",
+                id="12345",
                 user_id="2",
                 text="@squad_bot hi",
                 timestamp=timestamp,
@@ -763,58 +746,23 @@ class HangoutCoreTests(unittest.TestCase):
             adapter = InstagramClient(self.make_settings(Path("session.json")), client)
             adapter.logged_in = True
             adapter._thread_id = 202
+            client.direct_message = AsyncMock(return_value=group_message)
 
-            with self.assertLogs("root", level="INFO") as captured:
-                messages = await adapter.fetch_messages()
+            message = await adapter.fetch_realtime_message(
+                {
+                    "message": {
+                        "path": "/direct_v2/threads/202/items/12345",
+                        "thread_id": 202,
+                        "item_id": "54321",
+                    }
+                }
+            )
 
-            self.assertEqual(client.direct_message_calls, [(202, 8)])
+            client.direct_message.assert_awaited_once_with(202, 12345, amount=1)
             self.assertEqual(client.direct_threads_calls, [])
-            self.assertEqual([message.text for message in messages], ["@squad_bot hi"])
-            self.assertEqual(messages[0].thread_id, 202)
-            self.assertTrue(messages[0].is_group)
-            self.assertIn("Instagram inbox fetch took", "\n".join(captured.output))
-
-        asyncio.run(run())
-
-    def test_inbox_fetch_reads_only_the_selected_group_and_dm_threads(self):
-        async def run():
-            timestamp = datetime(2026, 12, 14, 5, 0, tzinfo=timezone.utc)
-            dm_message = SimpleNamespace(
-                id="dm-message",
-                user_id="2",
-                text="Hi bot",
-                timestamp=timestamp,
-                is_sent_by_viewer=False,
-                reply=None,
-                thread_id=303,
-            )
-            group_message = SimpleNamespace(
-                id="group-message",
-                user_id="3",
-                text="Group hello",
-                timestamp=timestamp,
-                is_sent_by_viewer=False,
-                reply=None,
-                thread_id=202,
-            )
-            client = FakeInstagramClient()
-            client.thread_messages_by_id[202] = [group_message]
-            client.thread_messages_by_id[303] = [dm_message]
-            adapter = InstagramClient(self.make_settings(Path("session.json")), client)
-            adapter.logged_in = True
-            adapter._thread_id = 202
-            adapter._dm_thread_id = 303
-            adapter._dm_username = "rafi"
-
-            messages = await adapter.fetch_messages()
-
-            self.assertEqual(
-                [(message.thread_id, message.is_group, message.username) for message in messages],
-                [(202, True, ""), (303, False, "rafi")],
-            )
-            self.assertEqual([message.text for message in messages], ["Group hello", "Hi bot"])
-            self.assertEqual(client.direct_message_calls, [(202, 8), (303, 8)])
-            self.assertEqual(client.direct_threads_calls, [])
+            self.assertEqual(message.text, "@squad_bot hi")
+            self.assertEqual(message.thread_id, 202)
+            self.assertTrue(message.is_group)
 
         asyncio.run(run())
 
@@ -1035,109 +983,37 @@ class HangoutCoreTests(unittest.TestCase):
 
         asyncio.run(run())
 
-    def test_poll_handles_only_new_messages_from_the_selected_group_and_dm(self):
+    def test_realtime_message_is_handled_once_with_no_history_fetch(self):
         async def run():
             with TemporaryDirectory() as temp_dir:
                 app = self.make_app(temp_dir)
-                app.instagram._thread_id = 101
-                app.instagram._dm_thread_id = 303
-                app.instagram.logged_in = True
-                app.instagram.cl.authorization_data = {"ds_user_id": "999"}
-                app.instagram.cl.username = "squad_bot"
-                old_message = GroupMessage(
-                    "old", "rafi", "old hello", "2026-12-14T04:59:00+00:00", False, False,
-                    thread_id=101, is_group=True,
-                )
-                new_message = GroupMessage(
-                    "new", "rafi", "new hello", "2026-12-14T05:01:00+00:00", False, False,
-                    thread_id=101, is_group=True,
-                )
-                other_group_message = GroupMessage(
-                    "other-group",
-                    "member-2",
-                    "other group hello",
-                    "2026-12-14T05:02:00+00:00",
+                message = GroupMessage(
+                    "message-1",
+                    "member-1",
+                    "What about this?",
+                    "2026-12-14T05:01:00+00:00",
                     False,
-                    False,
-                    thread_id=202,
-                    is_group=True,
+                    True,
+                    thread_id=101,
+                    reply_text="The previous message",
                 )
-                dm_message = GroupMessage(
-                    "dm",
-                    "member-3",
-                    "dm hello",
-                    "2026-12-14T05:03:00+00:00",
-                    False,
-                    False,
-                    thread_id=303,
-                    is_group=False,
-                )
-                other_dm_message = GroupMessage(
-                    "other-dm",
-                    "member-4",
-                    "unselected dm",
-                    "2026-12-14T05:04:00+00:00",
-                    False,
-                    False,
-                    thread_id=404,
-                    is_group=False,
-                )
-                await app._seen_message_ids.remember(["old", "dm"])
-                fetched_messages = [
-                    old_message,
-                    new_message,
-                    other_group_message,
-                    dm_message,
-                    other_dm_message,
-                ]
-                fetch_messages = AsyncMock(
-                    side_effect=[fetched_messages, fetched_messages]
-                )
-                sleep_calls = 0
+                app.instagram.fetch_realtime_message = AsyncMock(return_value=message)
+                app.commands.handle = AsyncMock()
+                app.scheduler.note_human_message = AsyncMock()
 
-                with patch.object(
-                    app.instagram,
-                    "fetch_messages",
-                    new=fetch_messages,
-                ):
-                    with patch.object(app.commands, "handle", new=AsyncMock()) as handler:
-                        note_human_message = AsyncMock()
+                payload = {
+                    "message": {
+                        "path": "/direct_v2/threads/101/items/1",
+                        "thread_id": 101,
+                        "item_id": "1",
+                    }
+                }
+                await app._process_realtime_message(payload)
+                await app._process_realtime_message(payload)
+                await asyncio.gather(*tuple(app._reply_tasks))
 
-                        async def stop_after_reply(_):
-                            nonlocal sleep_calls
-                            sleep_calls += 1
-                            if sleep_calls == 1:
-                                return
-                            await asyncio.gather(*tuple(app._reply_tasks))
-                            raise asyncio.CancelledError
-
-                        with patch.object(
-                            app.scheduler,
-                            "note_human_message",
-                            new=note_human_message,
-                        ):
-                            with patch(
-                                "bot.mobile_hangout.app.asyncio.sleep",
-                                side_effect=stop_after_reply,
-                            ):
-                                with self.assertRaises(asyncio.CancelledError):
-                                    await app._poll_selected_group()
-
-                self.assertEqual(fetch_messages.await_count, 2)
-                handler.assert_awaited_once_with(new_message, "rafi")
-                note_human_message.assert_awaited_once_with(new_message.sent_at)
-                self.assertEqual(
-                    {text for _, text in await app.store.recent_chat()},
-                    {"old hello", "new hello"},
-                )
-                self.assertEqual(
-                    {text for _, text in await app.store_for_thread(303).recent_chat()},
-                    {"dm hello"},
-                )
-                self.assertEqual(
-                    await app.store_for_thread(404).recent_chat(),
-                    [],
-                )
+                app.instagram.fetch_realtime_message.assert_awaited_once()
+                app.commands.handle.assert_awaited_once_with(message, "member-1")
 
         asyncio.run(run())
 
@@ -1184,22 +1060,40 @@ class HangoutCoreTests(unittest.TestCase):
 
         asyncio.run(run())
 
-    def test_realtime_wakes_inbox_poll_and_duplicate_events_coalesce(self):
+    def test_realtime_events_are_processed_without_an_inbox_poll(self):
         async def run():
             with TemporaryDirectory() as temp_dir:
                 app = self.make_app(temp_dir)
                 app._realtime_connected = True
-                app._on_realtime_message({"untrusted": "payload is ignored"})
-                app._on_realtime_message({"another": "payload is ignored"})
-
-                await asyncio.wait_for(app._wait_for_inbox_activity(), timeout=0.1)
-
-                self.assertFalse(app._realtime_event.is_set())
-                self.assertEqual(app._reply_tasks, set())
+                message = GroupMessage(
+                    "event-message",
+                    "member-1",
+                    "hi",
+                    "2026-12-14T05:01:00+00:00",
+                    False,
+                    False,
+                )
+                app.instagram.fetch_realtime_message = AsyncMock(return_value=message)
+                app.commands.handle = AsyncMock()
+                app.scheduler.note_human_message = AsyncMock()
+                app._on_realtime_message(
+                    {
+                        "message": {
+                            "path": "/direct_v2/threads/101/items/1",
+                            "item_id": "1",
+                        }
+                    }
+                )
+                await asyncio.gather(*tuple(app._reply_tasks))
+                await asyncio.sleep(0)
+                if app._reply_tasks:
+                    await asyncio.gather(*tuple(app._reply_tasks))
+                app.instagram.fetch_realtime_message.assert_awaited_once()
+                app.commands.handle.assert_awaited_once_with(message, "member-1")
 
         asyncio.run(run())
 
-    def test_realtime_connect_failure_uses_polling_fallback(self):
+    def test_realtime_connect_failure_stops_startup_without_polling(self):
         async def run():
             with TemporaryDirectory() as temp_dir:
                 app = self.make_app(temp_dir)
@@ -1209,19 +1103,16 @@ class HangoutCoreTests(unittest.TestCase):
                 app.instagram.disconnect_realtime = AsyncMock()
 
                 with self.assertLogs("root", level="WARNING") as captured:
-                    worker = await app._start_realtime()
+                    with self.assertRaisesRegex(RuntimeError, "startup stopped"):
+                        await app._start_realtime()
 
-                self.assertIsNone(worker)
                 self.assertFalse(app._realtime_connected)
                 app.instagram.disconnect_realtime.assert_awaited_once_with()
-                self.assertIn(
-                    "using 30-second inbox polling fallback",
-                    "\n".join(captured.output),
-                )
+                self.assertIn("inbox connection failed", "\n".join(captured.output))
 
         asyncio.run(run())
 
-    def test_realtime_failure_enables_slow_polling_fallback(self):
+    def test_realtime_failure_stops_inbox_processing(self):
         async def run():
             with TemporaryDirectory() as temp_dir:
                 app = self.make_app(temp_dir)
@@ -1232,19 +1123,12 @@ class HangoutCoreTests(unittest.TestCase):
                 app.instagram.disconnect_realtime = AsyncMock()
 
                 with self.assertLogs("root", level="WARNING") as captured:
-                    await app._realtime_reader_loop()
+                    with self.assertRaisesRegex(RuntimeError, "connection was lost"):
+                        await app._realtime_reader_loop()
 
                 self.assertFalse(app._realtime_connected)
-                self.assertTrue(app._realtime_event.is_set())
                 app.instagram.disconnect_realtime.assert_awaited_once_with()
-                self.assertIn("polling every 30 seconds", "\n".join(captured.output))
-
-                with patch(
-                    "bot.mobile_hangout.app.asyncio.sleep",
-                    new=AsyncMock(),
-                ) as sleep:
-                    await app._wait_for_inbox_activity()
-                sleep.assert_awaited_once_with(app.settings.poll_seconds)
+                self.assertIn("cannot continue", "\n".join(captured.output))
 
         asyncio.run(run())
 
@@ -1373,35 +1257,39 @@ class HangoutCoreTests(unittest.TestCase):
                     send_text=AsyncMock(),
                 )
                 handler = CommandHandler(app)
-                recent_chat = AsyncMock(return_value=[])
 
-                with patch.object(handler.store, "recent_chat", new=recent_chat):
-                    await handler.handle(
-                        GroupMessage("1", "member-1", "😒💢", "2026-01-01T00:00:00+00:00", False, False),
-                        "Rafi",
-                    )
+                await handler.handle(
+                    GroupMessage("1", "member-1", "😒💢", "2026-01-01T00:00:00+00:00", False, False),
+                    "Rafi",
+                )
                 app.brain.reply.assert_not_awaited()
                 app.send_text.assert_not_awaited()
 
-                with patch.object(handler.store, "recent_chat", new=recent_chat):
-                    await handler.handle(
-                        GroupMessage("2", "member-1", "@squad_bot hi", "2026-01-01T00:01:00+00:00", False, False),
-                        "Rafi",
-                    )
-                    await handler.handle(
-                        GroupMessage("3", "member-1", "Are you there?", "2026-01-01T00:02:00+00:00", False, True),
-                        "Rafi",
-                    )
+                await handler.handle(
+                    GroupMessage("2", "member-1", "@squad_bot hi", "2026-01-01T00:01:00+00:00", False, False),
+                    "Rafi",
+                )
+                await handler.handle(
+                    GroupMessage(
+                        "3",
+                        "member-1",
+                        "Are you there?",
+                        "2026-01-01T00:02:00+00:00",
+                        False,
+                        True,
+                        reply_text="Earlier bot message",
+                    ),
+                    "Rafi",
+                )
                 self.assertEqual(app.brain.reply.await_count, 2)
                 self.assertEqual(app.send_text.await_count, 2)
-                self.assertEqual(recent_chat.await_count, 2)
-                recent_chat.assert_any_await(
-                    limit=5,
-                    before="2026-01-01T00:01:00+00:00",
+                self.assertEqual(
+                    app.brain.reply.await_args_list[0].args[2],
+                    [],
                 )
-                recent_chat.assert_any_await(
-                    limit=5,
-                    before="2026-01-01T00:02:00+00:00",
+                self.assertEqual(
+                    app.brain.reply.await_args_list[1].args[2],
+                    [("Replied-to message", "Earlier bot message")],
                 )
 
         asyncio.run(run())
@@ -1436,7 +1324,7 @@ class HangoutCoreTests(unittest.TestCase):
 
         asyncio.run(run())
 
-    def test_story_and_roast_use_five_prior_messages(self):
+    def test_story_and_roast_use_only_the_replied_to_message(self):
         async def run():
             with TemporaryDirectory() as temp_dir:
                 store = HangoutStore(Path(temp_dir) / "hangout.sqlite3")
@@ -1455,19 +1343,18 @@ class HangoutCoreTests(unittest.TestCase):
                     "2026-01-01T00:00:00+00:00",
                     False,
                     False,
+                    reply_text="Quoted squad message",
                 )
-                recent_chat = AsyncMock(return_value=[])
 
                 await store.set_roast_enabled("member-1", True)
-                with patch.object(store, "recent_chat", new=recent_chat):
-                    await handler.story(message, "Rafi", "")
-                    await handler.roast(message, "Rafi", "me")
+                await handler.story(message, "Rafi", "")
+                await handler.roast(message, "Rafi", "me")
 
-                self.assertEqual(recent_chat.await_count, 2)
-                for call in recent_chat.await_args_list:
+                self.assertEqual(app.brain.reply.await_count, 2)
+                for call in app.brain.reply.await_args_list:
                     self.assertEqual(
-                        call.kwargs,
-                        {"limit": 5, "before": message.sent_at},
+                        call.args[2],
+                        [("Replied-to message", "Quoted squad message")],
                     )
 
         asyncio.run(run())

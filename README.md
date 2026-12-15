@@ -9,8 +9,8 @@ the synchronous `yt-dlp` downloader runs in a worker thread.
 
 Instagram access uses an unofficial client and may expire or trigger account
 verification. The bot saves and reuses its session, listens for realtime inbox
-events with polling as a fallback, and stops if Instagram reports a login
-challenge or restriction.
+events without polling, and stops if Instagram requires human verification or
+the realtime connection is lost.
 Use it only in conversations whose participants know it is a bot.
 
 ## Setup (Windows)
@@ -42,13 +42,14 @@ automatically selects the first visible group for scheduled posts and saves its
 ID locally in `data/instagram_group_id.txt`. Set `INSTAGRAM_GROUP_ID` to select
 a different group. Set `INSTAGRAM_DM_USERNAME` to choose the one private
 conversation to monitor (defaults to `fabarizz.here_`). Its thread ID is saved
-locally in `data/instagram_dm_thread_id.txt`. Inbox checks fetch up to eight
-messages from the selected group and that DM only; other groups and DMs are
-ignored. Realtime events wake the same inbox path, with a 30-second fallback.
+locally in `data/instagram_dm_thread_id.txt`. Only new realtime messages from
+the selected group and DM are handled; other groups and DMs are ignored. The
+bot fetches only the message named by each realtime event and uses only its
+quoted reply as conversational context. Inbox polling is disabled; if realtime
+connectivity fails, the bot stops instead of silently waiting or polling.
 
 `INSTAGRAM_POLL_SECONDS` defaults to 30 and cannot be less than 15; it controls
-the polling fallback and scheduler cadence. Realtime events wake inbox checks
-immediately when the connection is healthy.
+the scheduler cadence, not inbox polling.
 `MEMBER_REFRESH_SECONDS` defaults to 10,800 (three hours). Automatic posting can
 be disabled with `AUTO_POSTS_ENABLED=false`. YouTube clips default to at most
 5 minutes, 480p, and 20 MiB; change the limits with
@@ -67,10 +68,10 @@ read after startup establishes a baseline without announcing existing members.
 
 The Render Blueprint in `render.yaml` creates one free Docker Web Service for
 the bot, authenticated control API, and dashboard. Supabase Postgres stores
-match reports and `/remember` memories. Runtime state and recent chat context
-stay in memory; seen message IDs, the selected group ID, and the dashboard's
-scheduled-post mute flag use small local files. The bot itself will be offline
-while Render has spun the service down.
+match reports and `/remember` memories. Runtime state and bot-generated chat
+context stay in memory; incoming message history is not retained. The selected
+group ID and dashboard's scheduled-post mute flag use small local files. The
+bot itself will be offline while Render has spun the service down.
 
 Create a Supabase project, then deploy the Blueprint from Render by connecting
 this repository. In Supabase, open **Connect** and choose the **Transaction
@@ -141,10 +142,9 @@ session, local state files, SQLite data, and logs are ignored by Git. Never shar
   conversation (`INSTAGRAM_DM_USERNAME`).
 - `/unsend` is restricted to `@fabarizz.here_`; reply to a message with the
   command to unsend it. Instagram may reject messages the account cannot unsend.
-- Keeps recent chat context, games, stories, roster, and preferences in memory;
-  they reset when the bot process restarts. Message text is never persisted.
-  Seen message IDs are retained in a bounded local file to prevent duplicate
-  replies after restart.
+- Keeps games, stories, roster, and preferences in memory; they reset when the
+  bot process restarts. AI replies use only the message being replied to as
+  context. Message text is never persisted.
 - Tic-tac-toe and Hero Hangman are code-driven, with one active game per
   conversation and a five-minute inactivity timeout. Hangman winners earn
   persistent points shown by `/stats`.
@@ -188,7 +188,7 @@ session, local state files, SQLite data, and logs are ignored by Git. Never shar
   so the same GIF is not reused within seven days. `/yt` downloads only eligible
   short clips within the size limit; otherwise it shares the YouTube link.
   `/yt` acknowledges immediately and processes downloads in a background queue
-  so group polling can continue.
+  without blocking chat handling.
 
 ## Commands
 

@@ -107,7 +107,7 @@ class CommandHandler:
         answer = await self.app.brain.reply(
             username,
             text,
-            await self.store.recent_chat(limit=5, before=message.sent_at),
+            self._reply_context(message),
         )
         if answer is not None:
             await self._send_text(answer)
@@ -277,7 +277,7 @@ class CommandHandler:
         chapter = await self.app.brain.reply(
             username,
             prompt,
-            await self.store.recent_chat(limit=5, before=message.sent_at),
+            self._reply_context(message),
             allow_search=False,
         )
         if chapter is None:
@@ -305,7 +305,7 @@ class CommandHandler:
                 username,
                 "Give me one playful, gentle self-roast about my Mobile Legends habits. "
                 "Do not target identity, appearance, health, or sensitive traits.",
-                await self.store.recent_chat(limit=5, before=message.sent_at),
+                self._reply_context(message),
                 allow_search=False,
             )
         return "Use /roast on, /roast off, or /roast me."
@@ -393,6 +393,10 @@ class CommandHandler:
             await self.app.send_text(text)
         else:
             await self.app.send_text(text, thread_id=self.thread_id)
+
+    @staticmethod
+    def _reply_context(message: GroupMessage) -> list[tuple[str, str]]:
+        return [("Replied-to message", message.reply_text)] if message.reply_text.strip() else []
 
     async def _ensure_disclosure(self) -> None:
         disclosure_state = await self.store.get_state("bot_disclosure_sent")

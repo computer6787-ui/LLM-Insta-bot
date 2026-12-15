@@ -1,5 +1,4 @@
 import asyncio
-import json
 import logging
 import random
 from collections import OrderedDict
@@ -7,9 +6,6 @@ from dataclasses import dataclass
 from datetime import datetime, timezone
 from pathlib import Path
 
-import aiofiles
-import aiofiles.os
-import aiofiles.ospath
 import aiofiles.tempfile
 
 from bot.instagram_client import (
@@ -40,54 +36,6 @@ class _YouTubeSearchJob:
     thread_id: int | None
 
 
-class _SeenMessageIds:
-    def __init__(self, path: Path, limit: int = 20000):
-        self.path = path
-        self.limit = limit
-        self._ids: OrderedDict[str, None] = OrderedDict()
-        self._lock = asyncio.Lock()
-        self._loaded = False
-
-    async def load(self) -> None:
-        if self._loaded:
-            return
-        async with self._lock:
-            if self._loaded:
-                return
-            if await aiofiles.ospath.exists(str(self.path)):
-                async with aiofiles.open(self.path, "r", encoding="utf-8") as file:
-                    saved_ids = json.loads(await file.read())
-                if not isinstance(saved_ids, list) or not all(
-                    isinstance(message_id, str) for message_id in saved_ids
-                ):
-                    raise ValueError("Saved Instagram message IDs have an invalid format.")
-                self._ids.update((message_id, None) for message_id in saved_ids[-self.limit:])
-            self._loaded = True
-
-    async def remember(self, message_ids: list[str]) -> set[str]:
-        await self.load()
-        async with self._lock:
-            new_ids = {message_id for message_id in message_ids if message_id not in self._ids}
-            for message_id in message_ids:
-                if message_id in self._ids:
-                    self._ids.move_to_end(message_id)
-                    continue
-                self._ids[message_id] = None
-                while len(self._ids) > self.limit:
-                    self._ids.popitem(last=False)
-            if new_ids:
-                await aiofiles.os.makedirs(str(self.path.parent), exist_ok=True)
-                temporary_path = self.path.with_suffix(self.path.suffix + ".tmp")
-                async with aiofiles.open(
-                    temporary_path,
-                    "w",
-                    encoding="utf-8",
-                ) as file:
-                    await file.write(json.dumps(list(self._ids)))
-                await aiofiles.os.replace(str(temporary_path), str(self.path))
-            return new_ids
-
-
 class HangoutApp:
     def __init__(self, settings: HangoutSettings, ai_settings: AISettings):
         self.settings = settings
@@ -100,11 +48,8 @@ class HangoutApp:
         self._replying_message_ids: set[str] = set()
         self._attention_event = asyncio.Event()
         self._attention_error: InstagramChallengeError | None = None
-        self._realtime_event = asyncio.Event()
         self._realtime_connected = False
-        self._seen_message_ids = _SeenMessageIds(
-            settings.database_path.parent / "seen_message_ids.json"
-        )
+        self._processed_realtime_ids: OrderedDict[tuple[int, str], None] = OrderedDict()
         self.instagram = InstagramClient(settings)
         self.brain = AIBrain(ai_settings)
         self._klipy: KlipyService | None = None
@@ -116,7 +61,6 @@ class HangoutApp:
         self.commands = CommandHandler(self)
 
     async def run(self) -> None:
-        await self._seen_message_ids.load()
         await self.brain.initialize()
         await self.instagram.login()
         await self.instagram.select_group(self.store)
@@ -128,7 +72,6 @@ class HangoutApp:
             self.store,
         )
         await self.refresh_members()
-        await self._bootstrap_recent_messages()
         disclosure_state = await self.store.get_state("bot_disclosure_sent")
         if disclosure_state not in {"true", "unknown"}:
             try:
@@ -151,10 +94,9 @@ class HangoutApp:
 
         workers = [
             asyncio.create_task(
-                self._poll_selected_group(),
-                name="instagram-selected-group-poll",
+                self._refresh_members_loop(),
+                name="group-member-refresh",
             ),
-            asyncio.create_task(self._refresh_members_loop(), name="group-member-refresh"),
             asyncio.create_task(self.scheduler.run(), name="automatic-post-scheduler"),
             asyncio.create_task(
                 self.scheduler.run_fixed_posts(),
@@ -169,12 +111,13 @@ class HangoutApp:
                 name="instagram-attention-stop",
             ),
         ]
-        if realtime_worker is not None:
-            workers.append(realtime_worker)
+        workers.append(realtime_worker)
         try:
             await asyncio.gather(*workers)
         finally:
-            youtube_worker = workers[4]
+            youtube_worker = next(
+                worker for worker in workers if worker.get_name() == "youtube-send-queue"
+            )
             for worker in workers:
                 if worker is youtube_worker:
                     continue
@@ -201,16 +144,15 @@ class HangoutApp:
                     )
                 self._realtime_connected = False
 
-    async def _start_realtime(self) -> asyncio.Task[None] | None:
+    async def _start_realtime(self) -> asyncio.Task[None]:
         try:
             await self.instagram.connect_realtime(self._on_realtime_message)
         except InstagramChallengeError:
             raise
         except Exception as error:
-            logging.warning(
-                "Instagram realtime unavailable (%s); using %s-second inbox polling fallback.",
+            logging.error(
+                "Instagram realtime inbox connection failed (%s).",
                 type(error).__name__,
-                self.settings.poll_seconds,
             )
             try:
                 await self.instagram.disconnect_realtime()
@@ -219,20 +161,24 @@ class HangoutApp:
                     "Instagram realtime cleanup failed (%s).",
                     type(cleanup_error).__name__,
                 )
-            return None
+            raise RuntimeError(
+                "Instagram realtime inbox connection failed; bot startup stopped."
+            ) from error
 
         self._realtime_connected = True
-        logging.info(
-            "Instagram realtime connected; inbox polling remains as a %s-second fallback.",
-            self.settings.poll_seconds,
-        )
+        logging.info("Instagram realtime connected; inbox polling is disabled.")
         return asyncio.create_task(
             self._realtime_reader_loop(),
             name="instagram-realtime-reader",
         )
 
-    def _on_realtime_message(self, _payload: object) -> None:
-        self._realtime_event.set()
+    def _on_realtime_message(self, payload: object) -> None:
+        task = asyncio.create_task(
+            self._process_realtime_message(payload),
+            name="instagram-realtime-message",
+        )
+        self._reply_tasks.add(task)
+        task.add_done_callback(self._reply_task_done)
 
     async def _realtime_reader_loop(self) -> None:
         while True:
@@ -242,23 +188,22 @@ class HangoutApp:
                 raise
             except TimeoutError:
                 try:
-                    await self.instagram.realtime_ping()
+                    if not await self.instagram.realtime_ping():
+                        raise ConnectionError("Instagram realtime ping failed.")
                 except asyncio.CancelledError:
                     raise
                 except Exception as error:
                     await self._disable_realtime(error)
-                    return
+                    raise RuntimeError("Instagram realtime connection was lost.") from error
             except Exception as error:
                 await self._disable_realtime(error)
-                return
+                raise RuntimeError("Instagram realtime connection was lost.") from error
 
     async def _disable_realtime(self, error: Exception) -> None:
         self._realtime_connected = False
-        self._realtime_event.set()
         logging.warning(
-            "Instagram realtime stopped (%s); falling back to inbox polling every %s seconds.",
+            "Instagram realtime stopped (%s); inbox processing cannot continue.",
             type(error).__name__,
-            self.settings.poll_seconds,
         )
         try:
             await self.instagram.disconnect_realtime()
@@ -416,56 +361,19 @@ class HangoutApp:
         except MediaError as error:
             logging.warning("Automatic member-event GIF unavailable: %s", error)
 
-    async def _bootstrap_recent_messages(self) -> None:
-        messages = sorted(
-            self._selected_group_messages(await self.instagram.fetch_messages()),
-            key=lambda message: (message.sent_at, message.message_id),
-        )
-        await self._remember_messages(messages)
-
-    async def _poll_selected_group(self) -> None:
-        while True:
-            messages = sorted(
-                self._selected_group_messages(
-                    await self.instagram.fetch_messages()
-                ),
-                key=lambda message: (message.sent_at, message.message_id),
-            )
-            new_ids = await self._remember_messages(messages)
-
-            for message in messages:
-                if message.is_bot or message.message_id not in new_ids:
-                    continue
-                self._schedule_message_reply(message, self._username_for(message))
-            await self._wait_for_inbox_activity()
-
-    async def _remember_messages(self, messages: list[GroupMessage]) -> set[str]:
-        new_ids = await self._seen_message_ids.remember(
-            [message.message_id for message in messages]
-        )
-        for message in messages:
-            await self.store_for_thread(message.thread_id).save_message(
-                message.message_id,
-                message.user_id,
-                self._username_for(message),
-                message.text,
-                message.sent_at,
-                message.is_bot,
-            )
-        return new_ids
-
-    async def _wait_for_inbox_activity(self) -> None:
-        if not self._realtime_connected:
-            await asyncio.sleep(self.settings.poll_seconds)
+    async def _process_realtime_message(self, payload: object) -> None:
+        reference = self.instagram.realtime_message_reference(payload)
+        if reference is None:
             return
-        try:
-            await asyncio.wait_for(
-                self._realtime_event.wait(),
-                timeout=self.settings.poll_seconds,
-            )
-        except TimeoutError:
-            pass
-        self._realtime_event.clear()
+        if reference in self._processed_realtime_ids:
+            return
+        self._processed_realtime_ids[reference] = None
+        if len(self._processed_realtime_ids) > 2000:
+            self._processed_realtime_ids.popitem(last=False)
+        message = await self.instagram.fetch_realtime_message(payload)
+        if message is None or message.is_bot:
+            return
+        self._schedule_message_reply(message, self._username_for(message))
 
     def _schedule_message_reply(self, message: GroupMessage, username: str) -> None:
         if message.message_id in self._replying_message_ids:
@@ -530,26 +438,6 @@ class HangoutApp:
             )
             self._thread_stores[thread_id] = store
         return store
-
-    def _selected_group_messages(
-        self,
-        messages: list[GroupMessage],
-    ) -> list[GroupMessage]:
-        selected_thread_id = self.instagram.thread_id
-        selected_dm_thread_id = self.instagram.dm_thread_id
-        return [
-            message
-            for message in messages
-            if (
-                message.is_group
-                and message.thread_id == selected_thread_id
-            )
-            or (
-                not message.is_group
-                and selected_dm_thread_id is not None
-                and message.thread_id == selected_dm_thread_id
-            )
-        ]
 
     def _username_for(self, message: GroupMessage) -> str:
         if message.is_bot:
