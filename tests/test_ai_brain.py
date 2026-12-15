@@ -136,9 +136,53 @@ class AIBrainTests(unittest.TestCase):
                 self.assertNotIn('"name": "Layla"', first_prompt)
 
                 second_prompt = completion.call_args_list[1].kwargs["messages"][0]["content"]
-                self.assertIn("If a requested Mobile Legends hero role, lane, stat, or skill detail is not included", second_prompt)
+                self.assertIn("If a fact is missing from this data, say you are not sure", second_prompt)
+                self.assertNotIn("tools", completion.call_args_list[1].kwargs)
                 self.assertNotIn('"name": "Miya"', second_prompt)
                 self.assertNotIn('"name": "Tigreal"', second_prompt)
+
+            asyncio.run(check())
+
+    def test_casual_reply_does_not_send_web_search_tools(self):
+        with TemporaryDirectory() as temp_dir:
+            personality_path = (
+                Path(__file__).resolve().parents[1] / "prompts" / "ml_personality.txt"
+            )
+            heroes_path = Path(temp_dir) / "heroes.json"
+            heroes_path.write_text("[]", encoding="utf-8")
+            brain = AIBrain(
+                AISettings(
+                    "https://llm.example/v1",
+                    "test-key",
+                    "test-model",
+                    personality_path,
+                    heroes_path,
+                )
+            )
+            response = ModelResponse(
+                choices=[
+                    {
+                        "message": {"content": "All good!", "role": "assistant"},
+                        "index": 0,
+                        "finish_reason": "stop",
+                    }
+                ]
+            )
+
+            async def check():
+                with patch(
+                    "bot.mobile_hangout.ai_brain.acompletion",
+                    new_callable=AsyncMock,
+                    return_value=response,
+                ) as completion:
+                    result = await brain.reply("Rafi", "How's it going?", [])
+
+                self.assertEqual(result, "All good!")
+                self.assertNotIn("tools", completion.call_args.kwargs)
+                self.assertNotIn(
+                    "web_search",
+                    completion.call_args.kwargs["messages"][0]["content"],
+                )
 
             asyncio.run(check())
 

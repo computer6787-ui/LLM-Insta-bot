@@ -360,27 +360,127 @@ class InstagramClient:
         else:
             return None
 
-        try:
-            direct_message = await self._call(
-                self.cl.direct_message,
+        event_message = payload.get("message") if isinstance(payload, dict) else None
+        if isinstance(event_message, dict):
+            message = self._message_from_realtime_payload(
+                event_message,
                 resolved_thread_id,
-                int(message_id),
-                amount=1,
-            )
-        except DirectMessageNotFound:
-            logging.debug(
-                "The notified Instagram message %s is no longer the latest item.",
                 message_id,
+                is_group,
+                username,
             )
+            if message is not None:
+                return message
+
+        started = time.perf_counter()
+        try:
+            try:
+                direct_message = await self._call(
+                    self.cl.direct_message,
+                    resolved_thread_id,
+                    int(message_id),
+                    amount=1,
+                )
+            except DirectMessageNotFound:
+                logging.debug(
+                    "The notified Instagram message %s is no longer the latest item.",
+                    message_id,
+                )
+                return None
+            if str(direct_message.id) != message_id:
+                logging.debug("Instagram returned a different item than the realtime event.")
+                return None
+            return self._as_group_message(
+                direct_message,
+                resolved_thread_id,
+                is_group=is_group,
+                username=username,
+            )
+        finally:
+            elapsed = time.perf_counter() - started
+            if elapsed >= 5:
+                logging.warning(
+                    "Instagram realtime message API fetch took %.2f seconds.",
+                    elapsed,
+                )
+            else:
+                logging.debug(
+                    "Instagram realtime message API fetch took %.2f seconds.",
+                    elapsed,
+                )
+
+    def _message_from_realtime_payload(
+        self,
+        data: dict[str, Any],
+        thread_id: int,
+        message_id: str,
+        is_group: bool,
+        username: str,
+    ) -> GroupMessage | None:
+        sender_id = data.get("user_id")
+        timestamp = data.get("timestamp")
+        text = data.get("text")
+        is_sent_by_viewer = data.get("is_sent_by_viewer")
+        if (
+            isinstance(sender_id, bool)
+            or not isinstance(sender_id, (str, int))
+            or not str(sender_id)
+            or isinstance(timestamp, bool)
+            or not isinstance(timestamp, (str, int))
+            or not str(timestamp).isdecimal()
+            or (text is not None and not isinstance(text, str))
+            or (
+                is_sent_by_viewer is not None
+                and not isinstance(is_sent_by_viewer, bool)
+            )
+        ):
             return None
-        if str(direct_message.id) != message_id:
-            logging.debug("Instagram returned a different item than the realtime event.")
+
+        try:
+            sent_at = datetime.fromtimestamp(
+                int(timestamp) // 1_000_000,
+                timezone.utc,
+            ).isoformat()
+        except (OverflowError, OSError, ValueError):
             return None
-        return self._as_group_message(
-            direct_message,
-            resolved_thread_id,
+
+        reply = data.get("replied_to_message")
+        reply_id = ""
+        reply_text = ""
+        reply_user_id = None
+        if reply is not None:
+            if not isinstance(reply, dict):
+                return None
+            raw_reply_id = reply.get("item_id") or reply.get("id")
+            reply_user_id = reply.get("user_id")
+            raw_reply_text = reply.get("text")
+            if (
+                isinstance(raw_reply_id, bool)
+                or not isinstance(raw_reply_id, (str, int))
+                or not str(raw_reply_id).isdigit()
+                or isinstance(reply_user_id, bool)
+                or not isinstance(reply_user_id, (str, int))
+                or not str(reply_user_id)
+                or (raw_reply_text is not None and not isinstance(raw_reply_text, str))
+            ):
+                return None
+            reply_id = str(raw_reply_id)
+            reply_text = raw_reply_text or ""
+
+        sender_id = str(sender_id)
+        bot_id = str(self.cl.user_id) if self.cl.user_id is not None else ""
+        return GroupMessage(
+            message_id=message_id,
+            user_id=sender_id,
+            text=text or "",
+            sent_at=sent_at,
+            is_bot=is_sent_by_viewer is True or sender_id == bot_id,
+            replies_to_bot=bool(reply_user_id and bot_id and str(reply_user_id) == bot_id),
+            thread_id=thread_id,
             is_group=is_group,
             username=username,
+            reply_message_id=reply_id,
+            reply_text=reply_text,
         )
 
     async def connect_realtime(self, on_message: Callable[[Any], None]) -> None:

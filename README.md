@@ -6,6 +6,8 @@ endpoint, and an editable personality in `prompts/ml_personality.txt`. The AI
 replies in English to English messages and uses Bangla/Banglish when addressed
 in Bangla. Instagram, database, and control API operations use asynchronous I/O;
 the synchronous `yt-dlp` downloader runs in a worker thread.
+Casual replies omit web-search tools; search is enabled for explicit searches,
+current information, and recognizable hero-fact questions.
 
 Instagram access uses an unofficial client and may expire or trigger account
 verification. The bot saves and reuses its session, listens for realtime inbox

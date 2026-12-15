@@ -766,6 +766,47 @@ class HangoutCoreTests(unittest.TestCase):
 
         asyncio.run(run())
 
+    def test_complete_realtime_payload_skips_instagram_message_fetch(self):
+        async def run():
+            client = FakeInstagramClient()
+            client._user_id = 99
+            adapter = InstagramClient(self.make_settings(Path("session.json")), client)
+            adapter.logged_in = True
+            adapter._thread_id = 202
+            client.direct_message = AsyncMock()
+            timestamp = int(
+                datetime(2026, 12, 14, 5, 0, tzinfo=timezone.utc).timestamp()
+                * 1_000_000
+            )
+
+            message = await adapter.fetch_realtime_message(
+                {
+                    "message": {
+                        "path": "/direct_v2/threads/202/items/12345",
+                        "item_id": "12345",
+                        "user_id": "2",
+                        "text": "Hi",
+                        "timestamp": str(timestamp),
+                        "is_sent_by_viewer": False,
+                        "replied_to_message": {
+                            "item_id": "54321",
+                            "user_id": "99",
+                            "text": "Hey",
+                        },
+                    }
+                }
+            )
+
+            client.direct_message.assert_not_awaited()
+            self.assertEqual(message.message_id, "12345")
+            self.assertEqual(message.text, "Hi")
+            self.assertEqual(message.sent_at, "2026-12-14T05:00:00+00:00")
+            self.assertTrue(message.replies_to_bot)
+            self.assertEqual(message.reply_message_id, "54321")
+            self.assertEqual(message.reply_text, "Hey")
+
+        asyncio.run(run())
+
     def test_dm_thread_selection_matches_username_and_reuses_saved_id(self):
         async def run():
             with TemporaryDirectory() as temp_dir:
