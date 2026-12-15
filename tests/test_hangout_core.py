@@ -1273,16 +1273,43 @@ class HangoutCoreTests(unittest.TestCase):
                     GroupMessage(
                         "3",
                         "member-1",
-                        "Are you there?",
+                        "I agree",
                         "2026-01-01T00:02:00+00:00",
                         False,
+                        False,
+                        reply_message_id="other-member-message",
+                        reply_text="Another member's message",
+                    ),
+                    "Rafi",
+                )
+                await handler.handle(
+                    GroupMessage(
+                        "4",
+                        "member-1",
+                        "What do you think?",
+                        "2026-01-01T00:03:00+00:00",
+                        False,
                         True,
+                        reply_message_id="bot-message",
                         reply_text="Earlier bot message",
                     ),
                     "Rafi",
                 )
-                self.assertEqual(app.brain.reply.await_count, 2)
-                self.assertEqual(app.send_text.await_count, 2)
+                await handler.handle(
+                    GroupMessage(
+                        "5",
+                        "member-1",
+                        "@squad_bot what do you think?",
+                        "2026-01-01T00:04:00+00:00",
+                        False,
+                        False,
+                        reply_message_id="other-member-message",
+                        reply_text="Another member's message",
+                    ),
+                    "Rafi",
+                )
+                self.assertEqual(app.brain.reply.await_count, 3)
+                self.assertEqual(app.send_text.await_count, 3)
                 self.assertEqual(
                     app.brain.reply.await_args_list[0].args[2],
                     [],
@@ -1290,6 +1317,10 @@ class HangoutCoreTests(unittest.TestCase):
                 self.assertEqual(
                     app.brain.reply.await_args_list[1].args[2],
                     [("Replied-to message", "Earlier bot message")],
+                )
+                self.assertEqual(
+                    app.brain.reply.await_args_list[2].args[2],
+                    [("Replied-to message", "Another member's message")],
                 )
 
         asyncio.run(run())

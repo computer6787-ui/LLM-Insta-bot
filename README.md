@@ -137,8 +137,10 @@ session, local state files, SQLite data, and logs are ignored by Git. Never shar
 
 ## Behavior
 
-- Replies to slash commands, mentions, and replies to its messages in the
-  selected group, and handles commands/direct messages in the selected private
+- Replies to slash commands, mentions, and replies to its own messages in the
+  selected group. It ignores replies to other members unless the bot is
+  mentioned; when mentioned in a reply, only the quoted message is added as
+  AI context. It also handles commands/direct messages in the selected private
   conversation (`INSTAGRAM_DM_USERNAME`).
 - `/unsend` is restricted to `@fabarizz.here_`; reply to a message with the
   command to unsend it. Instagram may reject messages the account cannot unsend.
