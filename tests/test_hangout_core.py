@@ -1002,9 +1002,49 @@ class HangoutCoreTests(unittest.TestCase):
 
             await adapter.connect_realtime(handler)
 
-            client.realtime_on.assert_called_once_with("message", handler)
+            self.assertEqual(
+                client.realtime_on.call_args_list,
+                [
+                    unittest.mock.call("message", handler),
+                    unittest.mock.call("direct", handler),
+                ],
+            )
             client.realtime_connect.assert_awaited_once_with()
             realtime.direct_subscribe.assert_awaited_once_with(amount=1)
+
+        asyncio.run(run())
+
+    def test_direct_realtime_inbox_thread_event_is_accepted_as_a_group_message(self):
+        async def run():
+            timestamp = int(
+                datetime(2026, 12, 14, 5, 0, tzinfo=timezone.utc).timestamp()
+                * 1_000_000
+            )
+            client = FakeInstagramClient()
+            client._user_id = 99
+            client.direct_message = AsyncMock()
+            adapter = InstagramClient(self.make_settings(Path("session.json")), client)
+            adapter.logged_in = True
+            adapter._thread_id = 101
+            payload = {
+                "path": "/direct_v2/inbox/threads/101/items/12345",
+                "thread_id": "101",
+                "value": {
+                    "item_id": "12345",
+                    "user_id": "2",
+                    "text": "/help",
+                    "timestamp": timestamp,
+                    "is_sent_by_viewer": False,
+                },
+            }
+
+            message = await adapter.fetch_realtime_message(payload)
+
+            client.direct_message.assert_not_awaited()
+            self.assertEqual(message.thread_id, 101)
+            self.assertEqual(message.message_id, "12345")
+            self.assertEqual(message.text, "/help")
+            self.assertTrue(message.is_group)
 
         asyncio.run(run())
 

@@ -307,11 +307,24 @@ class InstagramClient:
             await file.write(str(thread_id))
 
     @staticmethod
-    def realtime_message_reference(payload: Any) -> tuple[int, str] | None:
-        message = payload.get("message") if isinstance(payload, dict) else None
+    def _realtime_event_message(payload: Any) -> dict[str, Any] | None:
+        if not isinstance(payload, dict):
+            return None
+        message = payload.get("message")
+        if not isinstance(message, dict):
+            message = payload if isinstance(payload.get("path"), str) else None
         if not isinstance(message, dict):
             return None
+        value = message.get("value")
+        if isinstance(value, dict):
+            return {**message, **value}
+        return message
 
+    @staticmethod
+    def realtime_message_reference(payload: Any) -> tuple[int, str] | None:
+        message = InstagramClient._realtime_event_message(payload)
+        if not isinstance(message, dict):
+            return None
         thread_id = message.get("thread_id")
         message_id = (
             message.get("item_id")
@@ -360,7 +373,7 @@ class InstagramClient:
         else:
             return None
 
-        event_message = payload.get("message") if isinstance(payload, dict) else None
+        event_message = self._realtime_event_message(payload)
         if isinstance(event_message, dict):
             message = self._message_from_realtime_payload(
                 event_message,
@@ -486,6 +499,7 @@ class InstagramClient:
     async def connect_realtime(self, on_message: Callable[[Any], None]) -> None:
         self._require_login()
         self.cl.realtime_on("message", on_message)
+        self.cl.realtime_on("direct", on_message)
         try:
             realtime = await self.cl.realtime_connect()
             await realtime.direct_subscribe(amount=1)
