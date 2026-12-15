@@ -69,11 +69,11 @@ class AIBrainTests(unittest.TestCase):
                 self.assertIn("Mina: Ranked after dinner", system_prompt)
                 self.assertIn('"name": "Miya"', system_prompt)
                 self.assertIn("Use only the hero entries provided for this message", system_prompt)
-                self.assertIn("only when the user requests it", system_prompt)
-                self.assertIn("Do not search just because you are unsure", system_prompt)
+                self.assertIn("when requested Mobile Legends hero facts are missing", system_prompt)
+                self.assertIn("If search has no reliable result, say you are not sure", system_prompt)
                 self.assertNotIn("when you are unsure about a factual answer", system_prompt)
                 self.assertIn(
-                    "when the user explicitly requests a web search",
+                    "hero facts missing from the local data",
                     kwargs["tools"][0]["function"]["description"],
                 )
                 self.assertIn("English messages, reply in English only", system_prompt)
@@ -136,7 +136,7 @@ class AIBrainTests(unittest.TestCase):
                 self.assertNotIn('"name": "Layla"', first_prompt)
 
                 second_prompt = completion.call_args_list[1].kwargs["messages"][0]["content"]
-                self.assertIn("instead of searching.\n[]\n\n", second_prompt)
+                self.assertIn("If a requested Mobile Legends hero role, lane, stat, or skill detail is not included", second_prompt)
                 self.assertNotIn('"name": "Miya"', second_prompt)
                 self.assertNotIn('"name": "Tigreal"', second_prompt)
 

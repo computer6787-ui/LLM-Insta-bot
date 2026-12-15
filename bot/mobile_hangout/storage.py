@@ -16,6 +16,7 @@ class _PlayerStats(TypedDict):
     wins: int
     losses: int
     mvps: int
+    hangman_points: int
     weekly_wins: int
     weekly_mvps: int
     streak: str
@@ -34,6 +35,7 @@ class HangoutStore:
         self.path = Path(path)
         self.database = Database(self.path, database_url, schema)
         self._initialize_lock = asyncio.Lock()
+        self.game_lock = asyncio.Lock()
         self._initialized = False
         self._state: dict[str, str] = {}
         self._members: dict[str, Member] = {}
@@ -66,6 +68,11 @@ class HangoutStore:
                         id INTEGER PRIMARY KEY AUTOINCREMENT,
                         text TEXT NOT NULL UNIQUE,
                         created_at TEXT NOT NULL
+                    );
+                    CREATE TABLE IF NOT EXISTS game_points (
+                        user_id TEXT PRIMARY KEY,
+                        username TEXT NOT NULL,
+                        hangman_points INTEGER NOT NULL DEFAULT 0
                     );
                     """
                 )
@@ -243,6 +250,16 @@ class HangoutStore:
                 ),
             )
 
+    async def award_hangman_point(self, user_id: str, username: str) -> None:
+        async with self._connection() as connection:
+            await connection.execute(
+                "INSERT INTO game_points(user_id, username, hangman_points) "
+                "VALUES(?, ?, 1) ON CONFLICT(user_id) DO UPDATE SET "
+                "username = excluded.username, "
+                "hangman_points = game_points.hangman_points + 1",
+                (user_id, username),
+            )
+
     async def match_stats(self) -> list[dict[str, object]]:
         now = datetime.now(timezone.utc)
         week_start = now - timedelta(days=7)
@@ -252,6 +269,10 @@ class HangoutStore:
                 "FROM matches ORDER BY created_at DESC, id DESC"
             )
             rows = await cursor.fetchall()
+            cursor = await connection.execute(
+                "SELECT user_id, username, hangman_points FROM game_points"
+            )
+            point_rows = await cursor.fetchall()
 
         totals: dict[str, _PlayerStats] = {}
 
@@ -264,6 +285,7 @@ class HangoutStore:
                     "wins": 0,
                     "losses": 0,
                     "mvps": 0,
+                    "hangman_points": 0,
                     "weekly_wins": 0,
                     "weekly_mvps": 0,
                     "streak": "",
@@ -300,6 +322,11 @@ class HangoutStore:
                 if created_at >= week_start:
                     mvp["weekly_mvps"] += 1
 
+        for row in point_rows:
+            player = player_for(row["user_id"], row["username"])
+            player["username"] = row["username"]
+            player["hangman_points"] = row["hangman_points"]
+
         for player in totals.values():
             count = player["_streak_count"]
             outcome = player["_streak_outcome"]
@@ -312,6 +339,7 @@ class HangoutStore:
             key=lambda player: (
                 -player["wins"],
                 -player["mvps"],
+                -player["hangman_points"],
                 player["username"].lower(),
             ),
         )

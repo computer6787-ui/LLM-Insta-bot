@@ -1,42 +1,3389 @@
 [
-  {
-    "name": "Miya",
-    "roles": ["Marksman"],
-    "lanes": ["Gold"]
-  },
-  {
-    "name": "Layla",
-    "roles": ["Marksman"],
-    "lanes": ["Gold"]
-  },
-  {
-    "name": "Tigreal",
-    "roles": ["Tank"],
-    "lanes": ["Roam"]
-  },
-  {
-    "name": "Eudora",
-    "roles": ["Mage"],
-    "lanes": ["Mid"]
-  },
-  {
-    "name": "Zilong",
-    "roles": ["Fighter"],
-    "lanes": ["EXP"]
-  },
-  {
-    "name": "Balmond",
-    "roles": ["Fighter"],
-    "lanes": ["Jungle", "EXP"]
-  },
-  {
-    "name": "Nana",
-    "roles": ["Mage", "Support"],
-    "lanes": ["Mid"]
-  },
-  {
-    "name": "Saber",
-    "roles": ["Assassin"],
-    "lanes": ["Jungle"]
-  }
+    {
+        "name":  "Aamon",
+        "roles":  [
+                      "Assassin"
+                  ],
+        "lanes":  [
+                      "Jungle"
+                  ],
+        "specialties":  [
+                            "Chase",
+                            "Magic Damage"
+                        ],
+        "ratings":  {
+                        "offense":  7,
+                        "durability":  3,
+                        "abilityEffects":  1,
+                        "difficulty":  6
+                    },
+        "skills":  [
+                       "Invisible Armor",
+                       "Soul Shards",
+                       "Slayer Shards",
+                       "Endless Shards"
+                   ]
+    },
+    {
+        "name":  "Akai",
+        "roles":  [
+                      "Tank"
+                  ],
+        "lanes":  [
+                      "Roam"
+                  ],
+        "specialties":  [
+                            "Guard",
+                            "Crowd Control"
+                        ],
+        "ratings":  {
+                        "offense":  3,
+                        "durability":  9,
+                        "abilityEffects":  9,
+                        "difficulty":  3
+                    },
+        "skills":  [
+                       "Tai Chi",
+                       "Headbutt",
+                       "Body Slam",
+                       "Heavy Spin"
+                   ]
+    },
+    {
+        "name":  "Aldous",
+        "roles":  [
+                      "Fighter"
+                  ],
+        "lanes":  [
+                      "Exp"
+                  ],
+        "specialties":  [
+                            "Burst",
+                            "Support"
+                        ],
+        "ratings":  {
+                        "offense":  3,
+                        "durability":  7,
+                        "abilityEffects":  5,
+                        "difficulty":  7
+                    },
+        "skills":  [
+                       "Contract: Transform",
+                       "Contract: Soul Steal",
+                       "Contract: Explosion",
+                       "Contract: Chase Fate"
+                   ]
+    },
+    {
+        "name":  "Alice",
+        "roles":  [
+                      "Tank",
+                      "Mage"
+                  ],
+        "lanes":  [
+                      "Exp",
+                      "Jungle"
+                  ],
+        "specialties":  [
+                            "Charge",
+                            "Regen"
+                        ],
+        "ratings":  {
+                        "offense":  5,
+                        "durability":  5,
+                        "abilityEffects":  7,
+                        "difficulty":  4
+                    },
+        "skills":  [
+                       "Crimson Blood Banquet",
+                       "Crimson Gleam",
+                       "Doom Waltz",
+                       "Throne of Ruin"
+                   ]
+    },
+    {
+        "name":  "Alpha",
+        "roles":  [
+                      "Fighter"
+                  ],
+        "lanes":  [
+                      "Jungle",
+                      "Exp"
+                  ],
+        "specialties":  [
+                            "Charge",
+                            "Damage"
+                        ],
+        "ratings":  {
+                        "offense":  4,
+                        "durability":  6,
+                        "abilityEffects":  7,
+                        "difficulty":  1
+                    },
+        "skills":  [
+                       "Beta, Advance!",
+                       "Rotary Impact",
+                       "Force Swing",
+                       "Spear of Alpha"
+                   ]
+    },
+    {
+        "name":  "Alucard",
+        "roles":  [
+                      "Fighter",
+                      "Assassin"
+                  ],
+        "lanes":  [
+                      "Jungle"
+                  ],
+        "specialties":  [
+                            "Chase",
+                            "Damage"
+                        ],
+        "ratings":  {
+                        "offense":  5,
+                        "durability":  5,
+                        "abilityEffects":  1,
+                        "difficulty":  4
+                    },
+        "skills":  [
+                       "Pursuit",
+                       "Groundsplitter",
+                       "Whirling Smash",
+                       "Fission Wave"
+                   ]
+    },
+    {
+        "name":  "Angela",
+        "roles":  [
+                      "Support"
+                  ],
+        "lanes":  [
+                      "Roam"
+                  ],
+        "specialties":  [
+                            "Guard",
+                            "Support"
+                        ],
+        "ratings":  {
+                        "offense":  2,
+                        "durability":  3,
+                        "abilityEffects":  5,
+                        "difficulty":  6
+                    },
+        "skills":  [
+                       "Smart Heart",
+                       "Love Waves",
+                       "Puppet-on-a-String",
+                       "Heartguard"
+                   ]
+    },
+    {
+        "name":  "Argus",
+        "roles":  [
+                      "Fighter"
+                  ],
+        "lanes":  [
+                      "Exp"
+                  ],
+        "specialties":  [
+                            "Charge",
+                            "Burst"
+                        ],
+        "ratings":  {
+                        "offense":  6,
+                        "durability":  8,
+                        "abilityEffects":  6,
+                        "difficulty":  7
+                    },
+        "skills":  [
+                       "Warmonger",
+                       "Demonic Grip",
+                       "Meteoric Sword",
+                       "Eternal Evil"
+                   ]
+    },
+    {
+        "name":  "Arlott",
+        "roles":  [
+                      "Fighter",
+                      "Assassin"
+                  ],
+        "lanes":  [
+                      "Exp"
+                  ],
+        "specialties":  [
+                            "Charge",
+                            "Burst"
+                        ],
+        "ratings":  {
+                        "offense":  6,
+                        "durability":  6,
+                        "abilityEffects":  5,
+                        "difficulty":  7
+                    },
+        "skills":  [
+                       "Demon Gaze",
+                       "Dauntless Strike",
+                       "Vengeance",
+                       "Final Slash"
+                   ]
+    },
+    {
+        "name":  "Atlas",
+        "roles":  [
+                      "Tank"
+                  ],
+        "lanes":  [
+                      "Roam"
+                  ],
+        "specialties":  [
+                            "Crowd Control",
+                            "Initiator"
+                        ],
+        "ratings":  {
+                        "offense":  1,
+                        "durability":  8,
+                        "abilityEffects":  9,
+                        "difficulty":  5
+                    },
+        "skills":  [
+                       "Frigid Breath",
+                       "Annihilate",
+                       "Perfect Match",
+                       "Fatal Links"
+                   ]
+    },
+    {
+        "name":  "Aulus",
+        "roles":  [
+                      "Fighter"
+                  ],
+        "lanes":  [
+                      "Jungle",
+                      "Exp"
+                  ],
+        "specialties":  [
+                            "Damage",
+                            "Charge"
+                        ],
+        "ratings":  {
+                        "offense":  6,
+                        "durability":  6,
+                        "abilityEffects":  1,
+                        "difficulty":  2
+                    },
+        "skills":  [
+                       "Fighting Spirit",
+                       "Aulus, Charge!",
+                       "The Power of Axe",
+                       "Cleaving Axe"
+                   ]
+    },
+    {
+        "name":  "Aurora",
+        "roles":  [
+                      "Mage"
+                  ],
+        "lanes":  [
+                      "Mid"
+                  ],
+        "specialties":  [
+                            "Crowd Control",
+                            "Poke"
+                        ],
+        "ratings":  {
+                        "offense":  7,
+                        "durability":  4,
+                        "abilityEffects":  10,
+                        "difficulty":  1
+                    },
+        "skills":  [
+                       "Pride of Ice",
+                       "Hailstone Blast",
+                       "Frosty Breeze",
+                       "Frigid Glacier"
+                   ]
+    },
+    {
+        "name":  "Badang",
+        "roles":  [
+                      "Fighter"
+                  ],
+        "lanes":  [
+                      "Roam",
+                      "Exp"
+                  ],
+        "specialties":  [
+                            "Charge",
+                            "Burst"
+                        ],
+        "ratings":  {
+                        "offense":  7,
+                        "durability":  4,
+                        "abilityEffects":  5,
+                        "difficulty":  3
+                    },
+        "skills":  [
+                       "Chivalry Fist",
+                       "Fist Wind",
+                       "Fist Break",
+                       "Fist Crack"
+                   ]
+    },
+    {
+        "name":  "Balmond",
+        "roles":  [
+                      "Fighter"
+                  ],
+        "lanes":  [
+                      "Jungle",
+                      "Exp"
+                  ],
+        "specialties":  [
+                            "Damage",
+                            "Regen"
+                        ],
+        "ratings":  {
+                        "offense":  3,
+                        "durability":  8,
+                        "abilityEffects":  2,
+                        "difficulty":  2
+                    },
+        "skills":  [
+                       "Bloodthirst",
+                       "Soul Lock",
+                       "Cyclone Sweep",
+                       "Lethal Counter"
+                   ]
+    },
+    {
+        "name":  "Bane",
+        "roles":  [
+                      "Fighter",
+                      "Mage"
+                  ],
+        "lanes":  [
+                      "Jungle",
+                      "Exp"
+                  ],
+        "specialties":  [
+                            "Push",
+                            "Burst"
+                        ],
+        "ratings":  {
+                        "offense":  6,
+                        "durability":  5,
+                        "abilityEffects":  4,
+                        "difficulty":  4
+                    },
+        "skills":  [
+                       "Shark Bite",
+                       "Crab Claw Cannon",
+                       "Sea Ink",
+                       "Deadly Catch"
+                   ]
+    },
+    {
+        "name":  "Barats",
+        "roles":  [
+                      "Tank",
+                      "Fighter"
+                  ],
+        "lanes":  [
+                      "Exp"
+                  ],
+        "specialties":  [
+                            "Damage",
+                            "Crowd Control"
+                        ],
+        "ratings":  {
+                        "offense":  3,
+                        "durability":  10,
+                        "abilityEffects":  9,
+                        "difficulty":  4
+                    },
+        "skills":  [
+                       "Big Guy",
+                       "So-Called Teamwork",
+                       "Missile \"Expert\"",
+                       "Detona\u0027s Welcome"
+                   ]
+    },
+    {
+        "name":  "Baxia",
+        "roles":  [
+                      "Tank"
+                  ],
+        "lanes":  [
+                      "Jungle",
+                      "Roam"
+                  ],
+        "specialties":  [
+                            "Support",
+                            "Damage"
+                        ],
+        "ratings":  {
+                        "offense":  3,
+                        "durability":  10,
+                        "abilityEffects":  6,
+                        "difficulty":  3
+                    },
+        "skills":  [
+                       "Baxia Mark",
+                       "Baxia-Shield Unity",
+                       "Shield of Spirit",
+                       "Tortoiseâs Puissance"
+                   ]
+    },
+    {
+        "name":  "Beatrix",
+        "roles":  [
+                      "Marksman"
+                  ],
+        "lanes":  [
+                      "Gold"
+                  ],
+        "specialties":  [
+                            "Finisher",
+                            "Damage"
+                        ],
+        "ratings":  {
+                        "offense":  8,
+                        "durability":  3,
+                        "abilityEffects":  1,
+                        "difficulty":  7
+                    },
+        "skills":  [
+                       "Mechanical Genius",
+                       "Masterful Gunner",
+                       "Tactical Reposition",
+                       "Renner\u0027s Apathy"
+                   ]
+    },
+    {
+        "name":  "Belerick",
+        "roles":  [
+                      "Tank"
+                  ],
+        "lanes":  [
+                      "Roam"
+                  ],
+        "specialties":  [
+                            "Crowd Control",
+                            "Regen"
+                        ],
+        "ratings":  {
+                        "offense":  4,
+                        "durability":  9,
+                        "abilityEffects":  10,
+                        "difficulty":  1
+                    },
+        "skills":  [
+                       "Deadly Thorns",
+                       "Ancient Seed",
+                       "Nature\u0027s Strike",
+                       "Wrath of Dryad"
+                   ]
+    },
+    {
+        "name":  "Benedetta",
+        "roles":  [
+                      "Assassin",
+                      "Fighter"
+                  ],
+        "lanes":  [
+                      "Exp"
+                  ],
+        "specialties":  [
+                            "Chase",
+                            "Burst"
+                        ],
+        "ratings":  {
+                        "offense":  5,
+                        "durability":  6,
+                        "abilityEffects":  2,
+                        "difficulty":  8
+                    },
+        "skills":  [
+                       "Elapsed Daytime",
+                       "Phantom Slash",
+                       "An Eye for An Eye",
+                       "Alecto: Final Blow"
+                   ]
+    },
+    {
+        "name":  "Brody",
+        "roles":  [
+                      "Marksman"
+                  ],
+        "lanes":  [
+                      "Gold"
+                  ],
+        "specialties":  [
+                            "Burst",
+                            "Finisher"
+                        ],
+        "ratings":  {
+                        "offense":  7,
+                        "durability":  4,
+                        "abilityEffects":  5,
+                        "difficulty":  5
+                    },
+        "skills":  [
+                       "Abyss Corrosion",
+                       "Abyss Impact",
+                       "Corrosive Strike",
+                       "Torn-Apart Memory"
+                   ]
+    },
+    {
+        "name":  "Bruno",
+        "roles":  [
+                      "Marksman"
+                  ],
+        "lanes":  [
+                      "Gold"
+                  ],
+        "specialties":  [
+                            "Finisher",
+                            "Burst"
+                        ],
+        "ratings":  {
+                        "offense":  6,
+                        "durability":  2,
+                        "abilityEffects":  2,
+                        "difficulty":  4
+                    },
+        "skills":  [
+                       "Mecha Legs",
+                       "Volley Shot",
+                       "Slide",
+                       "Worldie"
+                   ]
+    },
+    {
+        "name":  "Carmilla",
+        "roles":  [
+                      "Support",
+                      "Tank"
+                  ],
+        "lanes":  [
+                      "Roam"
+                  ],
+        "specialties":  [
+                            "Crowd Control",
+                            "Damage"
+                        ],
+        "ratings":  {
+                        "offense":  2,
+                        "durability":  9,
+                        "abilityEffects":  8,
+                        "difficulty":  1
+                    },
+        "skills":  [
+                       "Vampire Pact",
+                       "Crimson Flower",
+                       "Bloodbath",
+                       "Curse of Blood"
+                   ]
+    },
+    {
+        "name":  "Cecilion",
+        "roles":  [
+                      "Mage"
+                  ],
+        "lanes":  [
+                      "Mid"
+                  ],
+        "specialties":  [
+                            "Poke",
+                            "Burst"
+                        ],
+        "ratings":  {
+                        "offense":  10,
+                        "durability":  4,
+                        "abilityEffects":  5,
+                        "difficulty":  4
+                    },
+        "skills":  [
+                       "Overflowing",
+                       "Bat Impact",
+                       "Sanguine Claws",
+                       "Bats Feast"
+                   ]
+    },
+    {
+        "name":  "Chang\u0027e",
+        "roles":  [
+                      "Mage"
+                  ],
+        "lanes":  [
+                      "Mid"
+                  ],
+        "specialties":  [
+                            "Poke",
+                            "Burst"
+                        ],
+        "ratings":  {
+                        "offense":  8,
+                        "durability":  4,
+                        "abilityEffects":  2,
+                        "difficulty":  4
+                    },
+        "skills":  [
+                       "Trouble Maker",
+                       "Starmoon Shockwave",
+                       "Crescent Moon",
+                       "Meteor Shower"
+                   ]
+    },
+    {
+        "name":  "Chip",
+        "roles":  [
+                      "Support",
+                      "Tank"
+                  ],
+        "lanes":  [
+                      "Roam"
+                  ],
+        "specialties":  [
+                            "Support",
+                            "Crowd Control"
+                        ],
+        "ratings":  {
+                        "offense":  2,
+                        "durability":  8,
+                        "abilityEffects":  6,
+                        "difficulty":  5
+                    },
+        "skills":  [
+                       "Snack Time!",
+                       "Crash Course",
+                       "Overtime",
+                       "Shortcut"
+                   ]
+    },
+    {
+        "name":  "Chou",
+        "roles":  [
+                      "Fighter"
+                  ],
+        "lanes":  [
+                      "Exp",
+                      "Roam"
+                  ],
+        "specialties":  [
+                            "Chase",
+                            "Control"
+                        ],
+        "ratings":  {
+                        "offense":  3,
+                        "durability":  5,
+                        "abilityEffects":  8,
+                        "difficulty":  7
+                    },
+        "skills":  [
+                       "Only Fast",
+                       "Jeet Kune Do",
+                       "Shunpo",
+                       "The Way of Dragon"
+                   ]
+    },
+    {
+        "name":  "Cici",
+        "roles":  [
+                      "Fighter"
+                  ],
+        "lanes":  [
+                      "Exp"
+                  ],
+        "specialties":  [
+                            "Damage",
+                            "Regen"
+                        ],
+        "ratings":  {
+                        "offense":  6,
+                        "durability":  5,
+                        "abilityEffects":  3,
+                        "difficulty":  2
+                    },
+        "skills":  [
+                       "Performer\u0027s Delight",
+                       "Yo-Yo Blitz",
+                       "Buoyant Bounce",
+                       "Curtain Call"
+                   ]
+    },
+    {
+        "name":  "Claude",
+        "roles":  [
+                      "Marksman"
+                  ],
+        "lanes":  [
+                      "Gold"
+                  ],
+        "specialties":  [
+                            "Burst",
+                            "Chase"
+                        ],
+        "ratings":  {
+                        "offense":  6,
+                        "durability":  3,
+                        "abilityEffects":  1,
+                        "difficulty":  6
+                    },
+        "skills":  [
+                       "Battle Side-by-side",
+                       "Art of Thievery",
+                       "Battle Mirror Image",
+                       "Blazing Duet"
+                   ]
+    },
+    {
+        "name":  "Clint",
+        "roles":  [
+                      "Marksman"
+                  ],
+        "lanes":  [
+                      "Gold"
+                  ],
+        "specialties":  [
+                            "Finisher",
+                            "Burst"
+                        ],
+        "ratings":  {
+                        "offense":  7,
+                        "durability":  3,
+                        "abilityEffects":  4,
+                        "difficulty":  6
+                    },
+        "skills":  [
+                       "Double Shot",
+                       "Quick Draw",
+                       "Trapping Recoil",
+                       "Grenade Bombardment"
+                   ]
+    },
+    {
+        "name":  "Cyclops",
+        "roles":  [
+                      "Mage"
+                  ],
+        "lanes":  [
+                      "Mid"
+                  ],
+        "specialties":  [
+                            "Poke",
+                            "Control"
+                        ],
+        "ratings":  {
+                        "offense":  10,
+                        "durability":  3,
+                        "abilityEffects":  7,
+                        "difficulty":  4
+                    },
+        "skills":  [
+                       "Starlit Hourglass",
+                       "Stardust Shock",
+                       "Planets Attack",
+                       "Star Power Lockdown"
+                   ]
+    },
+    {
+        "name":  "Diggie",
+        "roles":  [
+                      "Support"
+                  ],
+        "lanes":  [
+                      "Roam"
+                  ],
+        "specialties":  [
+                            "Guard",
+                            "Poke"
+                        ],
+        "ratings":  {
+                        "offense":  4,
+                        "durability":  4,
+                        "abilityEffects":  2,
+                        "difficulty":  3
+                    },
+        "skills":  [
+                       "Young Again",
+                       "Auto Alarm Bomb",
+                       "Reverse Time",
+                       "Time Journey"
+                   ]
+    },
+    {
+        "name":  "Dyrroth",
+        "roles":  [
+                      "Fighter"
+                  ],
+        "lanes":  [
+                      "Exp",
+                      "Jungle"
+                  ],
+        "specialties":  [
+                            "Charge",
+                            "Burst"
+                        ],
+        "ratings":  {
+                        "offense":  5,
+                        "durability":  5,
+                        "abilityEffects":  2,
+                        "difficulty":  5
+                    },
+        "skills":  [
+                       "Wrath of the Abyss",
+                       "Burst Strike",
+                       "Spectre Step",
+                       "Abysm Strike"
+                   ]
+    },
+    {
+        "name":  "Edith",
+        "roles":  [
+                      "Tank",
+                      "Marksman"
+                  ],
+        "lanes":  [
+                      "Exp"
+                  ],
+        "specialties":  [
+                            "Control",
+                            "Burst"
+                        ],
+        "ratings":  {
+                        "offense":  3,
+                        "durability":  7,
+                        "abilityEffects":  10,
+                        "difficulty":  4
+                    },
+        "skills":  [
+                       "Overload",
+                       "Earth Shatter",
+                       "Onward",
+                       "Primal Wrath"
+                   ]
+    },
+    {
+        "name":  "Esmeralda",
+        "roles":  [
+                      "Tank",
+                      "Mage"
+                  ],
+        "lanes":  [
+                      "Exp"
+                  ],
+        "specialties":  [
+                            "Regen",
+                            "Mixed Damage"
+                        ],
+        "ratings":  {
+                        "offense":  3,
+                        "durability":  9,
+                        "abilityEffects":  6,
+                        "difficulty":  7
+                    },
+        "skills":  [
+                       "Starmoon Casket",
+                       "Frostmoon Shield",
+                       "Stardust Dance",
+                       "Falling Starmoon"
+                   ]
+    },
+    {
+        "name":  "Estes",
+        "roles":  [
+                      "Support"
+                  ],
+        "lanes":  [
+                      "Roam"
+                  ],
+        "specialties":  [
+                            "Regen",
+                            "Guard"
+                        ],
+        "ratings":  {
+                        "offense":  1,
+                        "durability":  7,
+                        "abilityEffects":  2,
+                        "difficulty":  3
+                    },
+        "skills":  [
+                       "Scripture of the Moon Elf",
+                       "Moonlight Immersion",
+                       "Domain of Moon Goddess",
+                       "Blessing of Moon Goddess"
+                   ]
+    },
+    {
+        "name":  "Eudora",
+        "roles":  [
+                      "Mage"
+                  ],
+        "lanes":  [
+                      "Mid"
+                  ],
+        "specialties":  [
+                            "Control",
+                            "Burst"
+                        ],
+        "ratings":  {
+                        "offense":  8,
+                        "durability":  1,
+                        "abilityEffects":  8,
+                        "difficulty":  2
+                    },
+        "skills":  [
+                       "Superconductor",
+                       "Forked Lightning",
+                       "Ball Lightning",
+                       "Thunderâs Wrath"
+                   ]
+    },
+    {
+        "name":  "Fanny",
+        "roles":  [
+                      "Assassin"
+                  ],
+        "lanes":  [
+                      "Jungle"
+                  ],
+        "specialties":  [
+                            "Chase",
+                            "Finisher"
+                        ],
+        "ratings":  {
+                        "offense":  7,
+                        "durability":  6,
+                        "abilityEffects":  0,
+                        "difficulty":  10
+                    },
+        "skills":  [
+                       "Air Superiority",
+                       "Tornado Strike",
+                       "Steel Cable",
+                       "Cut Throat"
+                   ]
+    },
+    {
+        "name":  "Faramis",
+        "roles":  [
+                      "Support",
+                      "Mage"
+                  ],
+        "lanes":  [
+                      "Mid",
+                      "Roam"
+                  ],
+        "specialties":  [
+                            "Guard",
+                            "Charge"
+                        ],
+        "ratings":  {
+                        "offense":  6,
+                        "durability":  4,
+                        "abilityEffects":  1,
+                        "difficulty":  4
+                    },
+        "skills":  [
+                       "Vicious Retrieval",
+                       "Shadow Stampede",
+                       "Ghost Bursters",
+                       "Nether Realm"
+                   ]
+    },
+    {
+        "name":  "Floryn",
+        "roles":  [
+                      "Support"
+                  ],
+        "lanes":  [
+                      "Roam"
+                  ],
+        "specialties":  [
+                            "Poke",
+                            "Guard"
+                        ],
+        "ratings":  {
+                        "offense":  1,
+                        "durability":  6,
+                        "abilityEffects":  7,
+                        "difficulty":  3
+                    },
+        "skills":  [
+                       "Dew",
+                       "Sow",
+                       "Sprout",
+                       "Bloom"
+                   ]
+    },
+    {
+        "name":  "Franco",
+        "roles":  [
+                      "Tank"
+                  ],
+        "lanes":  [
+                      "Roam"
+                  ],
+        "specialties":  [
+                            "Initiator",
+                            "Control"
+                        ],
+        "ratings":  {
+                        "offense":  1,
+                        "durability":  8,
+                        "abilityEffects":  10,
+                        "difficulty":  2
+                    },
+        "skills":  [
+                       "Wasteland Force",
+                       "Iron Hook",
+                       "Fury Shock",
+                       "Bloody Hunt"
+                   ]
+    },
+    {
+        "name":  "Fredrinn",
+        "roles":  [
+                      "Fighter",
+                      "Tank"
+                  ],
+        "lanes":  [
+                      "Jungle"
+                  ],
+        "specialties":  [
+                            "Damage",
+                            "Chase"
+                        ],
+        "ratings":  {
+                        "offense":  5,
+                        "durability":  8,
+                        "abilityEffects":  6,
+                        "difficulty":  6
+                    },
+        "skills":  [
+                       "Crystalline Armor",
+                       "Piercing Strike",
+                       "Brave Assault",
+                       "Energy Eruption"
+                   ]
+    },
+    {
+        "name":  "Freya",
+        "roles":  [
+                      "Fighter"
+                  ],
+        "lanes":  [
+                      "Exp",
+                      "Jungle"
+                  ],
+        "specialties":  [
+                            "Chase",
+                            "Damage"
+                        ],
+        "ratings":  {
+                        "offense":  5,
+                        "durability":  6,
+                        "abilityEffects":  5,
+                        "difficulty":  5
+                    },
+        "skills":  [
+                       "Power of Einherjar",
+                       "Leap of Faith",
+                       "Valkyrie Slash",
+                       "Valkyrie Descent"
+                   ]
+    },
+    {
+        "name":  "Gatotkaca",
+        "roles":  [
+                      "Tank",
+                      "Fighter"
+                  ],
+        "lanes":  [
+                      "Roam",
+                      "Exp"
+                  ],
+        "specialties":  [
+                            "Crowd Control",
+                            "Burst"
+                        ],
+        "ratings":  {
+                        "offense":  3,
+                        "durability":  9,
+                        "abilityEffects":  9,
+                        "difficulty":  4
+                    },
+        "skills":  [
+                       "Steel Bones",
+                       "Blast Iron Fist",
+                       "Unbreakable",
+                       "Avatar of the Guardian"
+                   ]
+    },
+    {
+        "name":  "Gloo",
+        "roles":  [
+                      "Tank"
+                  ],
+        "lanes":  [
+                      "Roam",
+                      "Exp"
+                  ],
+        "specialties":  [
+                            "Regen",
+                            "Control"
+                        ],
+        "ratings":  {
+                        "offense":  3,
+                        "durability":  10,
+                        "abilityEffects":  10,
+                        "difficulty":  7
+                    },
+        "skills":  [
+                       "Stick, Stick",
+                       "Slam, Slam",
+                       "Spread, Spread",
+                       "Grab, Grab"
+                   ]
+    },
+    {
+        "name":  "Gord",
+        "roles":  [
+                      "Mage"
+                  ],
+        "lanes":  [
+                      "Mid"
+                  ],
+        "specialties":  [
+                            "Poke",
+                            "Burst"
+                        ],
+        "ratings":  {
+                        "offense":  7,
+                        "durability":  1,
+                        "abilityEffects":  8,
+                        "difficulty":  3
+                    },
+        "skills":  [
+                       "Mystic Favor",
+                       "Mystic Projectile",
+                       "Mystic Injunction",
+                       "Mystic Gush"
+                   ]
+    },
+    {
+        "name":  "Granger",
+        "roles":  [
+                      "Marksman"
+                  ],
+        "lanes":  [
+                      "Gold"
+                  ],
+        "specialties":  [
+                            "Burst",
+                            "Finisher"
+                        ],
+        "ratings":  {
+                        "offense":  7,
+                        "durability":  3,
+                        "abilityEffects":  1,
+                        "difficulty":  4
+                    },
+        "skills":  [
+                       "Capriccio",
+                       "Rhapsody",
+                       "Rondo",
+                       "Death Sonata"
+                   ]
+    },
+    {
+        "name":  "Grock",
+        "roles":  [
+                      "Tank",
+                      "Fighter"
+                  ],
+        "lanes":  [
+                      "Roam"
+                  ],
+        "specialties":  [
+                            "Crowd Control",
+                            "Initiator"
+                        ],
+        "ratings":  {
+                        "offense":  4,
+                        "durability":  9,
+                        "abilityEffects":  8,
+                        "difficulty":  6
+                    },
+        "skills":  [
+                       "Bastion of Stone",
+                       "Mighty Swing",
+                       "Earthen Rampart",
+                       "Tectonic Charge"
+                   ]
+    },
+    {
+        "name":  "Guinevere",
+        "roles":  [
+                      "Fighter"
+                  ],
+        "lanes":  [
+                      "Exp"
+                  ],
+        "specialties":  [
+                            "Burst",
+                            "Magic Damage"
+                        ],
+        "ratings":  {
+                        "offense":  6,
+                        "durability":  4,
+                        "abilityEffects":  8,
+                        "difficulty":  4
+                    },
+        "skills":  [
+                       "Super Magic",
+                       "Energy Wave",
+                       "Spatial Migration",
+                       "Violet Requiem"
+                   ]
+    },
+    {
+        "name":  "Gusion",
+        "roles":  [
+                      "Assassin"
+                  ],
+        "lanes":  [
+                      "Jungle",
+                      "Mid"
+                  ],
+        "specialties":  [
+                            "Burst",
+                            "Magic Damage"
+                        ],
+        "ratings":  {
+                        "offense":  9,
+                        "durability":  3,
+                        "abilityEffects":  1,
+                        "difficulty":  8
+                    },
+        "skills":  [
+                       "Dagger Specialist",
+                       "Sword Spike",
+                       "Shadowblade Slaughter",
+                       "Incandescence"
+                   ]
+    },
+    {
+        "name":  "Hanabi",
+        "roles":  [
+                      "Marksman"
+                  ],
+        "lanes":  [
+                      "Gold"
+                  ],
+        "specialties":  [
+                            "Finisher",
+                            "Damage"
+                        ],
+        "ratings":  {
+                        "offense":  7,
+                        "durability":  2,
+                        "abilityEffects":  8,
+                        "difficulty":  1
+                    },
+        "skills":  [
+                       "Ninjutsu: Petal Barrage",
+                       "Ninjutsu: Equinox",
+                       "Ninjutsu: Soul Scroll",
+                       "Forbidden Jutsu: Higanbana"
+                   ]
+    },
+    {
+        "name":  "Hanzo",
+        "roles":  [
+                      "Assassin"
+                  ],
+        "lanes":  [
+                      "Jungle"
+                  ],
+        "specialties":  [
+                            "Burst",
+                            "Poke"
+                        ],
+        "ratings":  {
+                        "offense":  8,
+                        "durability":  7,
+                        "abilityEffects":  2,
+                        "difficulty":  5
+                    },
+        "skills":  [
+                       "Ame no Habakiri",
+                       "Ninjutsu: Demon Feast",
+                       "Ninjutsu: Dark Mist",
+                       "Kinjutsu: Pinnacle Ninja"
+                   ]
+    },
+    {
+        "name":  "Harith",
+        "roles":  [
+                      "Mage"
+                  ],
+        "lanes":  [
+                      "Gold"
+                  ],
+        "specialties":  [
+                            "Chase",
+                            "Damage"
+                        ],
+        "ratings":  {
+                        "offense":  5,
+                        "durability":  4,
+                        "abilityEffects":  1,
+                        "difficulty":  6
+                    },
+        "skills":  [
+                       "Key Insight",
+                       "Synchro Fission",
+                       "Chrono Dash",
+                       "Zaman Force"
+                   ]
+    },
+    {
+        "name":  "Harley",
+        "roles":  [
+                      "Assassin",
+                      "Mage"
+                  ],
+        "lanes":  [
+                      "Jungle",
+                      "Mid"
+                  ],
+        "specialties":  [
+                            "Burst",
+                            "Poke"
+                        ],
+        "ratings":  {
+                        "offense":  9,
+                        "durability":  3,
+                        "abilityEffects":  1,
+                        "difficulty":  4
+                    },
+        "skills":  [
+                       "Magic Master",
+                       "Poker Trick",
+                       "Space Escape",
+                       "Deadly Magic"
+                   ]
+    },
+    {
+        "name":  "Hayabusa",
+        "roles":  [
+                      "Assassin"
+                  ],
+        "lanes":  [
+                      "Jungle"
+                  ],
+        "specialties":  [
+                            "Chase",
+                            "Burst"
+                        ],
+        "ratings":  {
+                        "offense":  5,
+                        "durability":  4,
+                        "abilityEffects":  1,
+                        "difficulty":  6
+                    },
+        "skills":  [
+                       "Ninjutsu: Trace of Shadow",
+                       "Ninjutsu: Phantom Shuriken",
+                       "Ninjutsu: Quad Shadow",
+                       "Ougi: Shadow Kill"
+                   ]
+    },
+    {
+        "name":  "Helcurt",
+        "roles":  [
+                      "Assassin"
+                  ],
+        "lanes":  [
+                      "Jungle",
+                      "Roam"
+                  ],
+        "specialties":  [
+                            "Push",
+                            "Burst"
+                        ],
+        "ratings":  {
+                        "offense":  5,
+                        "durability":  3,
+                        "abilityEffects":  5,
+                        "difficulty":  4
+                    },
+        "skills":  [
+                       "Shadow of Styx",
+                       "Hidden Terror",
+                       "Deadly Stinger",
+                       "Dark Night Falls"
+                   ]
+    },
+    {
+        "name":  "Hilda",
+        "roles":  [
+                      "Fighter",
+                      "Tank"
+                  ],
+        "lanes":  [
+                      "Roam",
+                      "Exp"
+                  ],
+        "specialties":  [
+                            "Damage",
+                            "Regen"
+                        ],
+        "ratings":  {
+                        "offense":  4,
+                        "durability":  9,
+                        "abilityEffects":  4,
+                        "difficulty":  4
+                    },
+        "skills":  [
+                       "Blessing of Wilderness",
+                       "Combat Ritual",
+                       "Art of Hunting",
+                       "Power of Wildness"
+                   ]
+    },
+    {
+        "name":  "Hirara",
+        "roles":  [
+                      "Assassin"
+                  ],
+        "lanes":  [
+                      "Jungle"
+                  ],
+        "specialties":  [
+                            "Chase",
+                            "Finisher"
+                        ],
+        "ratings":  {
+                        "offense":  8,
+                        "durability":  4,
+                        "abilityEffects":  4,
+                        "difficulty":  7
+                    },
+        "skills":  [
+                       "Twin Fans: Ukifune",
+                       "Meisen-e",
+                       "Kaerazu",
+                       "Twin Fans: Ukifune"
+                   ]
+    },
+    {
+        "name":  "Hylos",
+        "roles":  [
+                      "Tank"
+                  ],
+        "lanes":  [
+                      "Roam"
+                  ],
+        "specialties":  [
+                            "Guard",
+                            "Initiator"
+                        ],
+        "ratings":  {
+                        "offense":  2,
+                        "durability":  10,
+                        "abilityEffects":  8,
+                        "difficulty":  5
+                    },
+        "skills":  [
+                       "Thickened Blood",
+                       "Law and Order",
+                       "Ring of Punishment",
+                       "Glorious Pathway"
+                   ]
+    },
+    {
+        "name":  "Irithel",
+        "roles":  [
+                      "Marksman"
+                  ],
+        "lanes":  [
+                      "Gold"
+                  ],
+        "specialties":  [
+                            "Finisher",
+                            "Burst"
+                        ],
+        "ratings":  {
+                        "offense":  8,
+                        "durability":  1,
+                        "abilityEffects":  1,
+                        "difficulty":  3
+                    },
+        "skills":  [
+                       "Jungle Heart",
+                       "Strafe",
+                       "Force of The Queen",
+                       "Heavy Crossbow"
+                   ]
+    },
+    {
+        "name":  "Ixia",
+        "roles":  [
+                      "Marksman"
+                  ],
+        "lanes":  [
+                      "Gold"
+                  ],
+        "specialties":  [
+                            "Finisher",
+                            "Damage"
+                        ],
+        "ratings":  {
+                        "offense":  7,
+                        "durability":  3,
+                        "abilityEffects":  5,
+                        "difficulty":  4
+                    },
+        "skills":  [
+                       "Siphon Starlium",
+                       "Dual Beam",
+                       "Star Helix",
+                       "Full Barrage"
+                   ]
+    },
+    {
+        "name":  "Jawhead",
+        "roles":  [
+                      "Fighter"
+                  ],
+        "lanes":  [
+                      "Exp",
+                      "Roam"
+                  ],
+        "specialties":  [
+                            "Charge",
+                            "Burst"
+                        ],
+        "ratings":  {
+                        "offense":  3,
+                        "durability":  6,
+                        "abilityEffects":  6,
+                        "difficulty":  6
+                    },
+        "skills":  [
+                       "Mecha Suppression",
+                       "Smart Missiles",
+                       "Ejector",
+                       "Unstoppable Force"
+                   ]
+    },
+    {
+        "name":  "Johnson",
+        "roles":  [
+                      "Tank",
+                      "Support"
+                  ],
+        "lanes":  [
+                      "Roam"
+                  ],
+        "specialties":  [
+                            "Support",
+                            "Crowd Control"
+                        ],
+        "ratings":  {
+                        "offense":  3,
+                        "durability":  8,
+                        "abilityEffects":  9,
+                        "difficulty":  6
+                    },
+        "skills":  [
+                       "Electro Airbag",
+                       "Impact Wrench",
+                       "Electromagnetic Waves",
+                       "Full Throttle"
+                   ]
+    },
+    {
+        "name":  "Joy",
+        "roles":  [
+                      "Assassin"
+                  ],
+        "lanes":  [
+                      "Jungle"
+                  ],
+        "specialties":  [
+                            "Chase",
+                            "Damage"
+                        ],
+        "ratings":  {
+                        "offense":  7,
+                        "durability":  3,
+                        "abilityEffects":  1,
+                        "difficulty":  9
+                    },
+        "skills":  [
+                       "Humph, Joy\u0027s Angry!",
+                       "Look, Leonin Crystal!",
+                       "Meow, Rhythm of Joy!",
+                       "Ha, Electrifying Beats!"
+                   ]
+    },
+    {
+        "name":  "Julian",
+        "roles":  [
+                      "Assassin",
+                      "Fighter"
+                  ],
+        "lanes":  [
+                      "Jungle",
+                      "Exp"
+                  ],
+        "specialties":  [
+                            "Chase",
+                            "Magic Damage"
+                        ],
+        "ratings":  {
+                        "offense":  6,
+                        "durability":  6,
+                        "abilityEffects":  7,
+                        "difficulty":  5
+                    },
+        "skills":  [
+                       "Smith\u0027s Legacy",
+                       "Scythe",
+                       "Sword",
+                       "Chain"
+                   ]
+    },
+    {
+        "name":  "Kadita",
+        "roles":  [
+                      "Mage",
+                      "Assassin"
+                  ],
+        "lanes":  [
+                      "Mid"
+                  ],
+        "specialties":  [
+                            "Burst",
+                            "Charge"
+                        ],
+        "ratings":  {
+                        "offense":  8,
+                        "durability":  4,
+                        "abilityEffects":  8,
+                        "difficulty":  6
+                    },
+        "skills":  [
+                       "Thalassophobia",
+                       "Ocean Ode",
+                       "Breath of the Ocean",
+                       "Rough Waves"
+                   ]
+    },
+    {
+        "name":  "Kagura",
+        "roles":  [
+                      "Mage"
+                  ],
+        "lanes":  [
+                      "Mid"
+                  ],
+        "specialties":  [
+                            "Poke",
+                            "Finisher"
+                        ],
+        "ratings":  {
+                        "offense":  9,
+                        "durability":  4,
+                        "abilityEffects":  5,
+                        "difficulty":  9
+                    },
+        "skills":  [
+                       "Yin Yang Gathering",
+                       "Seimei Umbrella Open",
+                       "Rasho Umbrella Flee",
+                       "Yin Yang Overturn"
+                   ]
+    },
+    {
+        "name":  "Kaja",
+        "roles":  [
+                      "Support"
+                  ],
+        "lanes":  [
+                      "Roam"
+                  ],
+        "specialties":  [
+                            "Initiator",
+                            "Charge"
+                        ],
+        "ratings":  {
+                        "offense":  2,
+                        "durability":  8,
+                        "abilityEffects":  7,
+                        "difficulty":  6
+                    },
+        "skills":  [
+                       "Wings of Lightning",
+                       "Ring of Order",
+                       "Soaring Wings",
+                       "Divine Binding"
+                   ]
+    },
+    {
+        "name":  "Kalea",
+        "roles":  [
+                      "Support",
+                      "Fighter"
+                  ],
+        "lanes":  [
+                      "Roam"
+                  ],
+        "specialties":  [
+                            "Control",
+                            "Regen"
+                        ],
+        "ratings":  {
+                        "offense":  3,
+                        "durability":  6,
+                        "abilityEffects":  9,
+                        "difficulty":  4
+                    },
+        "skills":  [
+                       "Surge of Life",
+                       "Wavebreaker",
+                       "Tidal Strike",
+                       "Tsunami Slam"
+                   ]
+    },
+    {
+        "name":  "Karina",
+        "roles":  [
+                      "Assassin"
+                  ],
+        "lanes":  [
+                      "Jungle"
+                  ],
+        "specialties":  [
+                            "Finisher",
+                            "Magic Damage"
+                        ],
+        "ratings":  {
+                        "offense":  7,
+                        "durability":  5,
+                        "abilityEffects":  1,
+                        "difficulty":  5
+                    },
+        "skills":  [
+                       "Shadow Combo",
+                       "Dance of Blades",
+                       "Dance of Death",
+                       "Shadow Assault"
+                   ]
+    },
+    {
+        "name":  "Karrie",
+        "roles":  [
+                      "Marksman"
+                  ],
+        "lanes":  [
+                      "Gold"
+                  ],
+        "specialties":  [
+                            "Finisher",
+                            "Damage"
+                        ],
+        "ratings":  {
+                        "offense":  8,
+                        "durability":  3,
+                        "abilityEffects":  1,
+                        "difficulty":  4
+                    },
+        "skills":  [
+                       "Lightwheel Mark",
+                       "Spinning Lightwheel",
+                       "Phantom Step",
+                       "Speedy Lightwheel"
+                   ]
+    },
+    {
+        "name":  "Khaleed",
+        "roles":  [
+                      "Fighter"
+                  ],
+        "lanes":  [
+                      "Roam",
+                      "Exp"
+                  ],
+        "specialties":  [
+                            "Damage",
+                            "Regen"
+                        ],
+        "ratings":  {
+                        "offense":  5,
+                        "durability":  8,
+                        "abilityEffects":  5,
+                        "difficulty":  5
+                    },
+        "skills":  [
+                       "Sand Walk",
+                       "Desert Tornado",
+                       "Quicksand Guard",
+                       "Raging Sandstorm"
+                   ]
+    },
+    {
+        "name":  "Khufra",
+        "roles":  [
+                      "Tank"
+                  ],
+        "lanes":  [
+                      "Roam"
+                  ],
+        "specialties":  [
+                            "Initiator",
+                            "Crowd Control"
+                        ],
+        "ratings":  {
+                        "offense":  2,
+                        "durability":  9,
+                        "abilityEffects":  10,
+                        "difficulty":  5
+                    },
+        "skills":  [
+                       "Spell Curse",
+                       "Tyrant\u0027s Revenge",
+                       "Bouncing Ball",
+                       "Tyrant\u0027s Rage"
+                   ]
+    },
+    {
+        "name":  "Kimmy",
+        "roles":  [
+                      "Marksman",
+                      "Mage"
+                  ],
+        "lanes":  [
+                      "Mid",
+                      "Gold"
+                  ],
+        "specialties":  [
+                            "Damage",
+                            "Magic Damage"
+                        ],
+        "ratings":  {
+                        "offense":  8,
+                        "durability":  3,
+                        "abilityEffects":  5,
+                        "difficulty":  6
+                    },
+        "skills":  [
+                       "Aerial Dominance",
+                       "Anti-Grav Thruster",
+                       "Starlium Beam",
+                       "Traction Pulse"
+                   ]
+    },
+    {
+        "name":  "Lancelot",
+        "roles":  [
+                      "Assassin"
+                  ],
+        "lanes":  [
+                      "Jungle"
+                  ],
+        "specialties":  [
+                            "Chase",
+                            "Burst"
+                        ],
+        "ratings":  {
+                        "offense":  5,
+                        "durability":  4,
+                        "abilityEffects":  1,
+                        "difficulty":  5
+                    },
+        "skills":  [
+                       "Soul Cutter",
+                       "Puncture",
+                       "Thorned Rose",
+                       "Phantom Execution"
+                   ]
+    },
+    {
+        "name":  "Lapu-Lapu",
+        "roles":  [
+                      "Fighter"
+                  ],
+        "lanes":  [
+                      "Exp"
+                  ],
+        "specialties":  [
+                            "Chase",
+                            "Burst"
+                        ],
+        "ratings":  {
+                        "offense":  4,
+                        "durability":  8,
+                        "abilityEffects":  4,
+                        "difficulty":  5
+                    },
+        "skills":  [
+                       "Homeland Defender",
+                       "Justice Blades",
+                       "Jungle Warrior",
+                       "Bravest Fighter"
+                   ]
+    },
+    {
+        "name":  "Layla",
+        "roles":  [
+                      "Marksman"
+                  ],
+        "lanes":  [
+                      "Gold"
+                  ],
+        "specialties":  [
+                            "Finisher",
+                            "Damage"
+                        ],
+        "ratings":  {
+                        "offense":  8,
+                        "durability":  1,
+                        "abilityEffects":  1,
+                        "difficulty":  2
+                    },
+        "skills":  [
+                       "Malefic Gun",
+                       "Malefic Bomb",
+                       "Void Projectile",
+                       "Destruction Rush"
+                   ]
+    },
+    {
+        "name":  "Leomord",
+        "roles":  [
+                      "Fighter"
+                  ],
+        "lanes":  [
+                      "Jungle"
+                  ],
+        "specialties":  [
+                            "Chase",
+                            "Burst"
+                        ],
+        "ratings":  {
+                        "offense":  5,
+                        "durability":  7,
+                        "abilityEffects":  3,
+                        "difficulty":  3
+                    },
+        "skills":  [
+                       "The Oath Keeper",
+                       "Momentum",
+                       "Decimation Assault",
+                       "Phantom Steed"
+                   ]
+    },
+    {
+        "name":  "Lesley",
+        "roles":  [
+                      "Marksman",
+                      "Assassin"
+                  ],
+        "lanes":  [
+                      "Gold"
+                  ],
+        "specialties":  [
+                            "Finisher",
+                            "Burst"
+                        ],
+        "ratings":  {
+                        "offense":  7,
+                        "durability":  1,
+                        "abilityEffects":  2,
+                        "difficulty":  5
+                    },
+        "skills":  [
+                       "Lethal Shot",
+                       "Master of Camouflage",
+                       "Tactical Grenade",
+                       "Ultimate Snipe"
+                   ]
+    },
+    {
+        "name":  "Ling",
+        "roles":  [
+                      "Assassin"
+                  ],
+        "lanes":  [
+                      "Jungle"
+                  ],
+        "specialties":  [
+                            "Chase",
+                            "Burst"
+                        ],
+        "ratings":  {
+                        "offense":  6,
+                        "durability":  4,
+                        "abilityEffects":  3,
+                        "difficulty":  7
+                    },
+        "skills":  [
+                       "Cloud Walker",
+                       "Finch Poise",
+                       "Defiant Sword",
+                       "Tempest of Blades"
+                   ]
+    },
+    {
+        "name":  "Lolita",
+        "roles":  [
+                      "Support",
+                      "Tank"
+                  ],
+        "lanes":  [
+                      "Roam"
+                  ],
+        "specialties":  [
+                            "Guard",
+                            "Crowd Control"
+                        ],
+        "ratings":  {
+                        "offense":  1,
+                        "durability":  10,
+                        "abilityEffects":  9,
+                        "difficulty":  5
+                    },
+        "skills":  [
+                       "Noumenon Energy Core",
+                       "Power Charge",
+                       "Guardian\u0027s Reflection",
+                       "Noumenon Blast"
+                   ]
+    },
+    {
+        "name":  "Lukas",
+        "roles":  [
+                      "Fighter"
+                  ],
+        "lanes":  [
+                      "Exp",
+                      "Jungle"
+                  ],
+        "specialties":  [
+                            "Regen",
+                            "Damage"
+                        ],
+        "ratings":  {
+                        "offense":  5,
+                        "durability":  8,
+                        "abilityEffects":  6,
+                        "difficulty":  3
+                    },
+        "skills":  [
+                       "Hero\u0027s Resolve",
+                       "Flash Combo",
+                       "Flash Step",
+                       "Unleash the Beast"
+                   ]
+    },
+    {
+        "name":  "Lunox",
+        "roles":  [
+                      "Mage"
+                  ],
+        "lanes":  [
+                      "Mid"
+                  ],
+        "specialties":  [
+                            "Burst",
+                            "Damage"
+                        ],
+        "ratings":  {
+                        "offense":  9,
+                        "durability":  4,
+                        "abilityEffects":  3,
+                        "difficulty":  9
+                    },
+        "skills":  [
+                       "Dreamland Twist",
+                       "Starlight Pulse",
+                       "Chaos Assault",
+                       "Order \u0026 Chaos"
+                   ]
+    },
+    {
+        "name":  "Luo Yi",
+        "roles":  [
+                      "Mage"
+                  ],
+        "lanes":  [
+                      "Mid"
+                  ],
+        "specialties":  [
+                            "Support",
+                            "Crowd Control"
+                        ],
+        "ratings":  {
+                        "offense":  10,
+                        "durability":  2,
+                        "abilityEffects":  4,
+                        "difficulty":  8
+                    },
+        "skills":  [
+                       "Duality",
+                       "Dispersion",
+                       "Rotation",
+                       "Diversion"
+                   ]
+    },
+    {
+        "name":  "Lylia",
+        "roles":  [
+                      "Mage"
+                  ],
+        "lanes":  [
+                      "Mid"
+                  ],
+        "specialties":  [
+                            "Push",
+                            "Damage"
+                        ],
+        "ratings":  {
+                        "offense":  10,
+                        "durability":  5,
+                        "abilityEffects":  2,
+                        "difficulty":  6
+                    },
+        "skills":  [
+                       "Angry Gloom",
+                       "Magic Shockwave",
+                       "Shadow Energy",
+                       "Black Shoes"
+                   ]
+    },
+    {
+        "name":  "Marcel",
+        "roles":  [
+                      "Support"
+                  ],
+        "lanes":  [
+                      "Roam"
+                  ],
+        "specialties":  [
+                            "Crowd Control",
+                            "Support"
+                        ],
+        "ratings":  {
+                        "offense":  3,
+                        "durability":  7,
+                        "abilityEffects":  10,
+                        "difficulty":  3
+                    },
+        "skills":  [
+                       "Platinum Snap",
+                       "Framed Moment",
+                       "Tracking Shot",
+                       "Golden Hour"
+                   ]
+    },
+    {
+        "name":  "Martis",
+        "roles":  [
+                      "Fighter"
+                  ],
+        "lanes":  [
+                      "Jungle",
+                      "Exp"
+                  ],
+        "specialties":  [
+                            "Finisher",
+                            "Charge"
+                        ],
+        "ratings":  {
+                        "offense":  3,
+                        "durability":  6,
+                        "abilityEffects":  5,
+                        "difficulty":  6
+                    },
+        "skills":  [
+                       "Asura\u0027s Wrath",
+                       "Asura Aura",
+                       "Mortal Coil",
+                       "Decimation"
+                   ]
+    },
+    {
+        "name":  "Masha",
+        "roles":  [
+                      "Fighter",
+                      "Tank"
+                  ],
+        "lanes":  [
+                      "Exp"
+                  ],
+        "specialties":  [
+                            "Push",
+                            "Damage"
+                        ],
+        "ratings":  {
+                        "offense":  7,
+                        "durability":  5,
+                        "abilityEffects":  3,
+                        "difficulty":  6
+                    },
+        "skills":  [
+                       "Primal Pact",
+                       "Feral Swipe",
+                       "Claw Strike",
+                       "Savage Maul"
+                   ]
+    },
+    {
+        "name":  "Mathilda",
+        "roles":  [
+                      "Support",
+                      "Assassin"
+                  ],
+        "lanes":  [
+                      "Roam"
+                  ],
+        "specialties":  [
+                            "Initiator",
+                            "Guard"
+                        ],
+        "ratings":  {
+                        "offense":  2,
+                        "durability":  8,
+                        "abilityEffects":  4,
+                        "difficulty":  7
+                    },
+        "skills":  [
+                       "Ancestral Guidance",
+                       "Soul Bloom",
+                       "Guiding Wind",
+                       "Circling Eagle"
+                   ]
+    },
+    {
+        "name":  "Melissa",
+        "roles":  [
+                      "Marksman"
+                  ],
+        "lanes":  [
+                      "Gold"
+                  ],
+        "specialties":  [
+                            "Finisher",
+                            "Damage"
+                        ],
+        "ratings":  {
+                        "offense":  9,
+                        "durability":  2,
+                        "abilityEffects":  4,
+                        "difficulty":  5
+                    },
+        "skills":  [
+                       "Doll Buster",
+                       "Falling!",
+                       "Eyes on You!",
+                       "Go Away!"
+                   ]
+    },
+    {
+        "name":  "Minotaur",
+        "roles":  [
+                      "Tank",
+                      "Support"
+                  ],
+        "lanes":  [
+                      "Roam"
+                  ],
+        "specialties":  [
+                            "Crowd Control"
+                        ],
+        "ratings":  {
+                        "offense":  1,
+                        "durability":  10,
+                        "abilityEffects":  8,
+                        "difficulty":  4
+                    },
+        "skills":  [
+                       "Rage Incarnate",
+                       "Despair Stomp",
+                       "Motivation Roar",
+                       "Minoan Fury"
+                   ]
+    },
+    {
+        "name":  "Minsitthar",
+        "roles":  [
+                      "Fighter"
+                  ],
+        "lanes":  [
+                      "Exp"
+                  ],
+        "specialties":  [
+                            "Initiator",
+                            "Crowd Control"
+                        ],
+        "ratings":  {
+                        "offense":  4,
+                        "durability":  6,
+                        "abilityEffects":  8,
+                        "difficulty":  3
+                    },
+        "skills":  [
+                       "Mark of the King",
+                       "Spear of Glory",
+                       "Shield Assault",
+                       "King\u0027s Calling"
+                   ]
+    },
+    {
+        "name":  "Miya",
+        "roles":  [
+                      "Marksman"
+                  ],
+        "lanes":  [
+                      "Gold"
+                  ],
+        "specialties":  [
+                            "Finisher",
+                            "Damage"
+                        ],
+        "ratings":  {
+                        "offense":  7,
+                        "durability":  1,
+                        "abilityEffects":  4,
+                        "difficulty":  1
+                    },
+        "skills":  [
+                       "Moon Blessing",
+                       "Moon Arrow",
+                       "Arrow of Eclipse",
+                       "Hidden Moonlight"
+                   ]
+    },
+    {
+        "name":  "Moskov",
+        "roles":  [
+                      "Marksman"
+                  ],
+        "lanes":  [
+                      "Gold"
+                  ],
+        "specialties":  [
+                            "Finisher",
+                            "Chase"
+                        ],
+        "ratings":  {
+                        "offense":  6,
+                        "durability":  2,
+                        "abilityEffects":  6,
+                        "difficulty":  4
+                    },
+        "skills":  [
+                       "Spear of Quiescence",
+                       "Abyss Walker",
+                       "Spear of Misery",
+                       "Spear of Destruction"
+                   ]
+    },
+    {
+        "name":  "Nana",
+        "roles":  [
+                      "Mage"
+                  ],
+        "lanes":  [
+                      "Mid"
+                  ],
+        "specialties":  [
+                            "Poke",
+                            "Burst"
+                        ],
+        "ratings":  {
+                        "offense":  6,
+                        "durability":  5,
+                        "abilityEffects":  10,
+                        "difficulty":  null
+                    },
+        "skills":  [
+                       "Molina\u0027s Gift",
+                       "Magic Boomerang",
+                       "Molina Smooch",
+                       "Molina Blitz"
+                   ]
+    },
+    {
+        "name":  "Natalia",
+        "roles":  [
+                      "Assassin"
+                  ],
+        "lanes":  [
+                      "Jungle",
+                      "Roam"
+                  ],
+        "specialties":  [
+                            "Chase",
+                            "Finisher"
+                        ],
+        "ratings":  {
+                        "offense":  6,
+                        "durability":  1,
+                        "abilityEffects":  6,
+                        "difficulty":  9
+                    },
+        "skills":  [
+                       "Assassin Instinct",
+                       "Claw Dash",
+                       "Smoke Bomb",
+                       "The Hunt"
+                   ]
+    },
+    {
+        "name":  "Natan",
+        "roles":  [
+                      "Marksman"
+                  ],
+        "lanes":  [
+                      "Gold"
+                  ],
+        "specialties":  [
+                            "Burst",
+                            "Magic Damage"
+                        ],
+        "ratings":  {
+                        "offense":  6,
+                        "durability":  2,
+                        "abilityEffects":  2,
+                        "difficulty":  2
+                    },
+        "skills":  [
+                       "Theory of Everything",
+                       "Superposition",
+                       "Interference!",
+                       "Entropy?"
+                   ]
+    },
+    {
+        "name":  "Nolan",
+        "roles":  [
+                      "Assassin"
+                  ],
+        "lanes":  [
+                      "Jungle"
+                  ],
+        "specialties":  [
+                            "Chase",
+                            "Burst"
+                        ],
+        "ratings":  {
+                        "offense":  6,
+                        "durability":  3,
+                        "abilityEffects":  2,
+                        "difficulty":  6
+                    },
+        "skills":  [
+                       "Dimensional Rift",
+                       "Expansion",
+                       "Gauge",
+                       "Fracture"
+                   ]
+    },
+    {
+        "name":  "Novaria",
+        "roles":  [
+                      "Mage"
+                  ],
+        "lanes":  [
+                      "Mid"
+                  ],
+        "specialties":  [
+                            "Burst",
+                            "Poke"
+                        ],
+        "ratings":  {
+                        "offense":  9,
+                        "durability":  3,
+                        "abilityEffects":  3,
+                        "difficulty":  7
+                    },
+        "skills":  [
+                       "Star Trail",
+                       "Astral Meteor",
+                       "Astral Recall",
+                       "Astral Echo"
+                   ]
+    },
+    {
+        "name":  "Obsidia",
+        "roles":  [
+                      "Marksman"
+                  ],
+        "lanes":  [
+                      "Gold"
+                  ],
+        "specialties":  [
+                            "Finisher",
+                            "Damage"
+                        ],
+        "ratings":  {
+                        "offense":  7,
+                        "durability":  2,
+                        "abilityEffects":  1,
+                        "difficulty":  4
+                    },
+        "skills":  [
+                       "Return to Bone",
+                       "Abyssal Bone Needle",
+                       "Phantom Shadowmeld",
+                       "Hunt of Bone"
+                   ]
+    },
+    {
+        "name":  "Odette",
+        "roles":  [
+                      "Mage"
+                  ],
+        "lanes":  [
+                      "Mid"
+                  ],
+        "specialties":  [
+                            "Burst",
+                            "Poke"
+                        ],
+        "ratings":  {
+                        "offense":  10,
+                        "durability":  4,
+                        "abilityEffects":  5,
+                        "difficulty":  3
+                    },
+        "skills":  [
+                       "Lakeshore Ambience",
+                       "Avian Authority",
+                       "Blue Nova",
+                       "Swan Song"
+                   ]
+    },
+    {
+        "name":  "Paquito",
+        "roles":  [
+                      "Fighter",
+                      "Assassin"
+                  ],
+        "lanes":  [
+                      "Exp",
+                      "Jungle"
+                  ],
+        "specialties":  [
+                            "Chase",
+                            "Damage"
+                        ],
+        "ratings":  {
+                        "offense":  5,
+                        "durability":  6,
+                        "abilityEffects":  4,
+                        "difficulty":  9
+                    },
+        "skills":  [
+                       "Champ Stance",
+                       "Heavy Left Punch",
+                       "Jab",
+                       "Knockout Strike"
+                   ]
+    },
+    {
+        "name":  "Pharsa",
+        "roles":  [
+                      "Mage"
+                  ],
+        "lanes":  [
+                      "Mid"
+                  ],
+        "specialties":  [
+                            "Burst",
+                            "Poke"
+                        ],
+        "ratings":  {
+                        "offense":  9,
+                        "durability":  2,
+                        "abilityEffects":  5,
+                        "difficulty":  5
+                    },
+        "skills":  [
+                       "Spiritual Unity",
+                       "Curse of Crow",
+                       "Energy Impact",
+                       "Feathered Air Strike"
+                   ]
+    },
+    {
+        "name":  "Phoveus",
+        "roles":  [
+                      "Fighter"
+                  ],
+        "lanes":  [
+                      "Exp"
+                  ],
+        "specialties":  [
+                            "Regen",
+                            "Damage"
+                        ],
+        "ratings":  {
+                        "offense":  8,
+                        "durability":  7,
+                        "abilityEffects":  5,
+                        "difficulty":  4
+                    },
+        "skills":  [
+                       "Demonic Force",
+                       "Demonic Impact",
+                       "Dark Wave",
+                       "Infernal Pursuit"
+                   ]
+    },
+    {
+        "name":  "Popol and Kupa",
+        "roles":  [
+                      "Marksman"
+                  ],
+        "lanes":  [
+                      "Jungle",
+                      "Gold"
+                  ],
+        "specialties":  [
+                            "Push",
+                            "Burst"
+                        ],
+        "ratings":  {
+                        "offense":  7,
+                        "durability":  3,
+                        "abilityEffects":  7,
+                        "difficulty":  6
+                    },
+        "skills":  [
+                       "We Are Friends",
+                       "Bite \u0027em, Kupa!",
+                       "Kupa, Help!",
+                       "We Are Angry!"
+                   ]
+    },
+    {
+        "name":  "Rafaela",
+        "roles":  [
+                      "Support"
+                  ],
+        "lanes":  [
+                      "Roam"
+                  ],
+        "specialties":  [
+                            "Regen",
+                            "Guard"
+                        ],
+        "ratings":  {
+                        "offense":  2,
+                        "durability":  6,
+                        "abilityEffects":  7,
+                        "difficulty":  4
+                    },
+        "skills":  [
+                       "Divine Resurrection",
+                       "Light of Retribution",
+                       "Holy Healing",
+                       "Holy Baptism"
+                   ]
+    },
+    {
+        "name":  "Roger",
+        "roles":  [
+                      "Fighter",
+                      "Marksman"
+                  ],
+        "lanes":  [
+                      "Jungle"
+                  ],
+        "specialties":  [
+                            "Finisher",
+                            "Burst"
+                        ],
+        "ratings":  {
+                        "offense":  4,
+                        "durability":  6,
+                        "abilityEffects":  1,
+                        "difficulty":  6
+                    },
+        "skills":  [
+                       "Full Moon Curse",
+                       "Open Fire",
+                       "Hunter\u0027s Steps",
+                       "Wolf Transformation"
+                   ]
+    },
+    {
+        "name":  "Ruby",
+        "roles":  [
+                      "Fighter"
+                  ],
+        "lanes":  [
+                      "Exp"
+                  ],
+        "specialties":  [
+                            "Crowd Control",
+                            "Regen"
+                        ],
+        "ratings":  {
+                        "offense":  2,
+                        "durability":  9,
+                        "abilityEffects":  9,
+                        "difficulty":  4
+                    },
+        "skills":  [
+                       "Let\u0027s Dance!",
+                       "Be Good!",
+                       "Don\u0027t Run, Wolf King!",
+                       "I\u0027m Offended!"
+                   ]
+    },
+    {
+        "name":  "Saber",
+        "roles":  [
+                      "Assassin"
+                  ],
+        "lanes":  [
+                      "Jungle",
+                      "Roam"
+                  ],
+        "specialties":  [
+                            "Charge",
+                            "Finisher"
+                        ],
+        "ratings":  {
+                        "offense":  6,
+                        "durability":  2,
+                        "abilityEffects":  6,
+                        "difficulty":  3
+                    },
+        "skills":  [
+                       "Enemy\u0027s Bane",
+                       "Orbiting Swords",
+                       "Charge",
+                       "Triple Sweep"
+                   ]
+    },
+    {
+        "name":  "Selena",
+        "roles":  [
+                      "Assassin",
+                      "Mage"
+                  ],
+        "lanes":  [
+                      "Mid"
+                  ],
+        "specialties":  [
+                            "Initiator",
+                            "Finisher"
+                        ],
+        "ratings":  {
+                        "offense":  7,
+                        "durability":  4,
+                        "abilityEffects":  10,
+                        "difficulty":  8
+                    },
+        "skills":  [
+                       "Symbiosis",
+                       "Abyssal Trap",
+                       "Abyssal Arrow",
+                       "Primal Darkness"
+                   ]
+    },
+    {
+        "name":  "Silvanna",
+        "roles":  [
+                      "Fighter"
+                  ],
+        "lanes":  [
+                      "Exp"
+                  ],
+        "specialties":  [
+                            "Initiator",
+                            "Magic Damage"
+                        ],
+        "ratings":  {
+                        "offense":  4,
+                        "durability":  5,
+                        "abilityEffects":  7,
+                        "difficulty":  3
+                    },
+        "skills":  [
+                       "Knightess\u0027 Resolve",
+                       "Cometic Lance",
+                       "Spiral Strangling",
+                       "Imperial Justice"
+                   ]
+    },
+    {
+        "name":  "Sora",
+        "roles":  [
+                      "Fighter",
+                      "Assassin"
+                  ],
+        "lanes":  [
+                      "Exp"
+                  ],
+        "specialties":  [
+                            "Charge",
+                            "Burst"
+                        ],
+        "ratings":  {
+                        "offense":  6,
+                        "durability":  6,
+                        "abilityEffects":  5,
+                        "difficulty":  5
+                    },
+        "skills":  [
+                       "Mystic Surge",
+                       "Sundering Strike",
+                       "Windstride",
+                       "Shifting Skies"
+                   ]
+    },
+    {
+        "name":  "Sun",
+        "roles":  [
+                      "Fighter"
+                  ],
+        "lanes":  [
+                      "Exp",
+                      "Jungle"
+                  ],
+        "specialties":  [
+                            "Push",
+                            "Damage"
+                        ],
+        "ratings":  {
+                        "offense":  5,
+                        "durability":  5,
+                        "abilityEffects":  1,
+                        "difficulty":  5
+                    },
+        "skills":  [
+                       "Simian God",
+                       "Endless Variety",
+                       "Swift Exchange",
+                       "Clone Techniques"
+                   ]
+    },
+    {
+        "name":  "Suyou",
+        "roles":  [
+                      "Assassin",
+                      "Fighter"
+                  ],
+        "lanes":  [
+                      "Jungle"
+                  ],
+        "specialties":  [
+                            "Chase",
+                            "Burst"
+                        ],
+        "ratings":  {
+                        "offense":  6,
+                        "durability":  6,
+                        "abilityEffects":  5,
+                        "difficulty":  5
+                    },
+        "skills":  [
+                       "Transient Immortal",
+                       "Blade Surge",
+                       "Soul Sever",
+                       "Evil Queller"
+                   ]
+    },
+    {
+        "name":  "Terizla",
+        "roles":  [
+                      "Fighter",
+                      "Tank"
+                  ],
+        "lanes":  [
+                      "Exp"
+                  ],
+        "specialties":  [
+                            "Burst",
+                            "Crowd Control"
+                        ],
+        "ratings":  {
+                        "offense":  5,
+                        "durability":  9,
+                        "abilityEffects":  7,
+                        "difficulty":  3
+                    },
+        "skills":  [
+                       "Body of Smith",
+                       "Revenge Strike",
+                       "Execution Strike",
+                       "Penalty Zone"
+                   ]
+    },
+    {
+        "name":  "Thamuz",
+        "roles":  [
+                      "Fighter"
+                  ],
+        "lanes":  [
+                      "Exp",
+                      "Jungle"
+                  ],
+        "specialties":  [
+                            "Chase",
+                            "Damage"
+                        ],
+        "ratings":  {
+                        "offense":  4,
+                        "durability":  7,
+                        "abilityEffects":  2,
+                        "difficulty":  6
+                    },
+        "skills":  [
+                       "Grand Lord Lava",
+                       "Molten Scythes",
+                       "Chasm Trample",
+                       "Cauterant Inferno"
+                   ]
+    },
+    {
+        "name":  "Tigreal",
+        "roles":  [
+                      "Tank"
+                  ],
+        "lanes":  [
+                      "Roam"
+                  ],
+        "specialties":  [
+                            "Crowd Control"
+                        ],
+        "ratings":  {
+                        "offense":  1,
+                        "durability":  8,
+                        "abilityEffects":  10,
+                        "difficulty":  1
+                    },
+        "skills":  [
+                       "Fearless",
+                       "Attack Wave",
+                       "Sacred Hammer",
+                       "Implosion"
+                   ]
+    },
+    {
+        "name":  "Uranus",
+        "roles":  [
+                      "Tank"
+                  ],
+        "lanes":  [
+                      "Exp"
+                  ],
+        "specialties":  [
+                            "Regen"
+                        ],
+        "ratings":  {
+                        "offense":  2,
+                        "durability":  10,
+                        "abilityEffects":  2,
+                        "difficulty":  3
+                    },
+        "skills":  [
+                       "Radiance",
+                       "Ionic Edge",
+                       "Transcendent Ward",
+                       "Consecration"
+                   ]
+    },
+    {
+        "name":  "Vale",
+        "roles":  [
+                      "Mage"
+                  ],
+        "lanes":  [
+                      "Mid"
+                  ],
+        "specialties":  [
+                            "Burst",
+                            "Crowd Control"
+                        ],
+        "ratings":  {
+                        "offense":  10,
+                        "durability":  2,
+                        "abilityEffects":  6,
+                        "difficulty":  2
+                    },
+        "skills":  [
+                       "Windtalk",
+                       "Wind Blade",
+                       "Windblow",
+                       "Windstorm"
+                   ]
+    },
+    {
+        "name":  "Valentina",
+        "roles":  [
+                      "Mage"
+                  ],
+        "lanes":  [
+                      "Mid"
+                  ],
+        "specialties":  [
+                            "Burst",
+                            "Finisher"
+                        ],
+        "ratings":  {
+                        "offense":  4,
+                        "durability":  5,
+                        "abilityEffects":  4,
+                        "difficulty":  8
+                    },
+        "skills":  [
+                       "Primal Force",
+                       "Shadow Strike",
+                       "Arcane Shade",
+                       "I Am You"
+                   ]
+    },
+    {
+        "name":  "Valir",
+        "roles":  [
+                      "Mage"
+                  ],
+        "lanes":  [
+                      "Mid"
+                  ],
+        "specialties":  [
+                            "Damage",
+                            "Guard"
+                        ],
+        "ratings":  {
+                        "offense":  7,
+                        "durability":  2,
+                        "abilityEffects":  7,
+                        "difficulty":  2
+                    },
+        "skills":  [
+                       "Ashing",
+                       "Burst Fireball",
+                       "Searing Torrent",
+                       "Vengeance Flame"
+                   ]
+    },
+    {
+        "name":  "Vexana",
+        "roles":  [
+                      "Mage"
+                  ],
+        "lanes":  [
+                      "Mid"
+                  ],
+        "specialties":  [
+                            "Poke",
+                            "Control"
+                        ],
+        "ratings":  {
+                        "offense":  9,
+                        "durability":  2,
+                        "abilityEffects":  5,
+                        "difficulty":  1
+                    },
+        "skills":  [
+                       "Nether Touch",
+                       "Deathly Grasp",
+                       "Cursed Blast",
+                       "Eternal Guard"
+                   ]
+    },
+    {
+        "name":  "Wanwan",
+        "roles":  [
+                      "Marksman"
+                  ],
+        "lanes":  [
+                      "Gold"
+                  ],
+        "specialties":  [
+                            "Finisher",
+                            "Burst"
+                        ],
+        "ratings":  {
+                        "offense":  6,
+                        "durability":  2,
+                        "abilityEffects":  3,
+                        "difficulty":  8
+                    },
+        "skills":  [
+                       "Tiger Pace",
+                       "Swallowâs Path",
+                       "Needles in Flowers",
+                       "Crossbow of Tang"
+                   ]
+    },
+    {
+        "name":  "X.Borg",
+        "roles":  [
+                      "Fighter"
+                  ],
+        "lanes":  [
+                      "Exp"
+                  ],
+        "specialties":  [
+                            "Regen",
+                            "Burst"
+                        ],
+        "ratings":  {
+                        "offense":  3,
+                        "durability":  8,
+                        "abilityEffects":  1,
+                        "difficulty":  6
+                    },
+        "skills":  [
+                       "Firaga Armor",
+                       "Fire Missiles",
+                       "Fire Stake",
+                       "Last Insanity"
+                   ]
+    },
+    {
+        "name":  "Xavier",
+        "roles":  [
+                      "Mage"
+                  ],
+        "lanes":  [
+                      "Mid"
+                  ],
+        "specialties":  [
+                            "Damage",
+                            "Guard"
+                        ],
+        "ratings":  {
+                        "offense":  10,
+                        "durability":  3,
+                        "abilityEffects":  8,
+                        "difficulty":  5
+                    },
+        "skills":  [
+                       "Transcendence",
+                       "Infinite Extension",
+                       "Mystic Field",
+                       "Dawning Light"
+                   ]
+    },
+    {
+        "name":  "Yi Sun-shin",
+        "roles":  [
+                      "Assassin",
+                      "Marksman"
+                  ],
+        "lanes":  [
+                      "Jungle"
+                  ],
+        "specialties":  [
+                            "Finisher",
+                            "Chase"
+                        ],
+        "ratings":  {
+                        "offense":  9,
+                        "durability":  4,
+                        "abilityEffects":  2,
+                        "difficulty":  7
+                    },
+        "skills":  [
+                       "Heavenly Vow",
+                       "Traceless",
+                       "Blood Floods",
+                       "Mountain Shocker"
+                   ]
+    },
+    {
+        "name":  "Yin",
+        "roles":  [
+                      "Fighter",
+                      "Assassin"
+                  ],
+        "lanes":  [
+                      "Jungle",
+                      "Exp"
+                  ],
+        "specialties":  [
+                            "Burst",
+                            "Control"
+                        ],
+        "ratings":  {
+                        "offense":  6,
+                        "durability":  5,
+                        "abilityEffects":  8,
+                        "difficulty":  4
+                    },
+        "skills":  [
+                       "Leave It to Me",
+                       "Charged Punch",
+                       "Instant Blast",
+                       "My Turn"
+                   ]
+    },
+    {
+        "name":  "Yu Zhong",
+        "roles":  [
+                      "Fighter"
+                  ],
+        "lanes":  [
+                      "Exp"
+                  ],
+        "specialties":  [
+                            "Regen",
+                            "Damage"
+                        ],
+        "ratings":  {
+                        "offense":  4,
+                        "durability":  7,
+                        "abilityEffects":  7,
+                        "difficulty":  7
+                    },
+        "skills":  [
+                       "Cursing Touch",
+                       "Dragon Tail",
+                       "Soul Grip",
+                       "Black Dragon Form"
+                   ]
+    },
+    {
+        "name":  "Yve",
+        "roles":  [
+                      "Mage"
+                  ],
+        "lanes":  [
+                      "Mid"
+                  ],
+        "specialties":  [
+                            "Burst",
+                            "Poke"
+                        ],
+        "ratings":  {
+                        "offense":  8,
+                        "durability":  4,
+                        "abilityEffects":  4,
+                        "difficulty":  5
+                    },
+        "skills":  [
+                       "Galactic Power",
+                       "Void Blast",
+                       "Void Crystal",
+                       "Real World Manipulation"
+                   ]
+    },
+    {
+        "name":  "Zetian",
+        "roles":  [
+                      "Mage"
+                  ],
+        "lanes":  [
+                      "Mid"
+                  ],
+        "specialties":  [
+                            "Damage",
+                            "Crowd Control"
+                        ],
+        "ratings":  {
+                        "offense":  8,
+                        "durability":  3,
+                        "abilityEffects":  5,
+                        "difficulty":  2
+                    },
+        "skills":  [
+                       "Celestial Armament",
+                       "Phoenix Strike",
+                       "Phoenix Descent",
+                       "Fury of the Phoenix"
+                   ]
+    },
+    {
+        "name":  "Zhask",
+        "roles":  [
+                      "Mage"
+                  ],
+        "lanes":  [
+                      "Mid"
+                  ],
+        "specialties":  [
+                            "Chase",
+                            "Damage"
+                        ],
+        "ratings":  {
+                        "offense":  10,
+                        "durability":  1,
+                        "abilityEffects":  4,
+                        "difficulty":  7
+                    },
+        "skills":  [
+                       "Decimation",
+                       "Nightmaric Spawn",
+                       "Mind Eater",
+                       "Dominator\u0027s Descent"
+                   ]
+    },
+    {
+        "name":  "Zhuxin",
+        "roles":  [
+                      "Mage"
+                  ],
+        "lanes":  [
+                      "Mid"
+                  ],
+        "specialties":  [
+                            "Damage",
+                            "Crowd Control"
+                        ],
+        "ratings":  {
+                        "offense":  8,
+                        "durability":  4,
+                        "abilityEffects":  8,
+                        "difficulty":  4
+                    },
+        "skills":  [
+                       "Crimson Butterflies",
+                       "Fluttering Grace",
+                       "Lantern Flare",
+                       "Crimson Beacon"
+                   ]
+    },
+    {
+        "name":  "Zilong",
+        "roles":  [
+                      "Fighter",
+                      "Assassin"
+                  ],
+        "lanes":  [
+                      "Exp"
+                  ],
+        "specialties":  [
+                            "Chase",
+                            "Damage"
+                        ],
+        "ratings":  {
+                        "offense":  5,
+                        "durability":  2,
+                        "abilityEffects":  6,
+                        "difficulty":  1
+                    },
+        "skills":  [
+                       "Dragon Flurry",
+                       "Spear Flip",
+                       "Spear Strike",
+                       "Supreme Warrior"
+                   ]
+    }
 ]

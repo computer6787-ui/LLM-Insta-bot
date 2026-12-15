@@ -32,7 +32,13 @@ COMMANDS = (
     CommandSpec("lose", "/lose", "/lose", "Log a loss", "lose", "📊 MATCH"),
     CommandSpec("stats", "/stats", "/stats", "Show stats", "stats", "📊 MATCH"),
     CommandSpec("hero", "/hero", "/hero", "Roll a hero", "hero", "🎲 FUN"),
-    CommandSpec("guess", "/guess", "/guess", "Guess a hero", "guess", "🎲 FUN"),
+    CommandSpec("ttt", "/ttt [@name]", "/ttt @rafi", "Play tic-tac-toe", "ttt", "🎮 GAMES"),
+    CommandSpec("accept", "/accept", "/accept", "Accept a TTT challenge", "accept", "🎮 GAMES"),
+    CommandSpec("move", "/move 1-9", "/move 5", "Place your TTT mark", "move", "🎮 GAMES"),
+    CommandSpec("hangman", "/hangman", "/hangman", "Start Hero Hangman", "hangman", "🎮 GAMES"),
+    CommandSpec("g", "/g <letter|name>", "/g a", "Guess a letter or hero", "letter_guess", "🎮 GAMES"),
+    CommandSpec("quit", "/quit", "/quit", "End your active game", "quit", "🎮 GAMES"),
+    CommandSpec("guess", "/guess", "/guess", "Alias for /hangman", "hangman", "🎮 GAMES"),
     CommandSpec("tot", "/tot", "/tot", "This or that", "tot", "🎲 FUN"),
     CommandSpec("story", "/story [start|continue]", "/story continue", "Continue story", "story", "🎲 FUN"),
     CommandSpec("roast", "/roast on|off|me", "/roast on", "Manage light roasts", "roast", "🎲 FUN"),
@@ -62,6 +68,16 @@ class CommandHandler:
             if spec is None:
                 await self._send_text("Unknown command—try /help.")
                 return
+            if spec.name in {"ttt", "accept", "move", "hangman", "g", "quit", "guess"}:
+                async with self.store.game_lock:
+                    response = await getattr(self, spec.handler)(
+                        message,
+                        username,
+                        arguments.strip(),
+                    )
+                    if response:
+                        await self._send_text(response)
+                return
             try:
                 response = await getattr(self, spec.handler)(
                     message,
@@ -86,11 +102,6 @@ class CommandHandler:
             return
 
         await self._ensure_disclosure()
-        guess_response = await self.games.check_guess(text)
-        if guess_response:
-            await self._send_text(guess_response)
-            return
-
         answer = await self.app.brain.reply(
             username,
             text,
@@ -159,7 +170,37 @@ class CommandHandler:
         return await self.games.hero_roulette()
 
     async def guess(self, message: GroupMessage, username: str, arguments: str) -> str:
-        return await self.games.start_guess()
+        return await self.games.start_hangman()
+
+    async def ttt(self, message: GroupMessage, username: str, arguments: str) -> str:
+        return await self.games.start_ttt(message.user_id, username, arguments)
+
+    async def accept(self, message: GroupMessage, username: str, arguments: str) -> str:
+        return await self.games.accept_ttt(message.user_id, username)
+
+    async def move(self, message: GroupMessage, username: str, arguments: str) -> str:
+        try:
+            square = int(arguments)
+        except ValueError:
+            return "Choose a square from 1 to 9 with /move 1-9."
+        return await self.games.move_ttt(message.user_id, square)
+
+    async def hangman(self, message: GroupMessage, username: str, arguments: str) -> str:
+        return await self.games.start_hangman()
+
+    async def letter_guess(self, message: GroupMessage, username: str, arguments: str) -> str:
+        return await self.games.guess_hangman(arguments, message.user_id, username)
+
+    async def quit(self, message: GroupMessage, username: str, arguments: str) -> str:
+        responses = [
+            response
+            for response in (
+                await self.games.quit_ttt(message.user_id, username),
+                await self.games.quit_hangman(),
+            )
+            if response
+        ]
+        return "\n".join(responses) if responses else "You don't have an active game."
 
     async def tot(self, message: GroupMessage, username: str, arguments: str) -> str:
         return random.choice(THIS_OR_THAT)
@@ -204,7 +245,8 @@ class CommandHandler:
         for player in stats[:8]:
             lines.append(
                 f"{player['username']}: {player['wins']}W-{player['losses']}L, "
-                f"streak {player['streak']}, MVP {player['mvps']}"
+                f"streak {player['streak']}, MVP {player['mvps']}, "
+                f"Hangman {player['hangman_points']}"
             )
         weekly_wins = max(stats, key=lambda player: int(player["weekly_wins"]))
         weekly_mvps = max(stats, key=lambda player: int(player["weekly_mvps"]))

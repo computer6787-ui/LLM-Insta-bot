@@ -23,6 +23,7 @@ from aiograpi.exceptions import (
     LoginRequired,
     PleaseWaitFewMinutes,
 )
+from yt_dlp.utils import DownloadError
 
 from bot.instagram_client import (
     InstagramChallengeError,
@@ -34,7 +35,7 @@ from bot.mobile_hangout.ai_brain import AISettings, _final_reply
 from bot.mobile_hangout.commands import COMMANDS, CommandHandler
 from bot.mobile_hangout.config import HangoutSettings
 from bot.mobile_hangout.database import Database, DatabaseConnection
-from bot.mobile_hangout.games import GameService
+from bot.mobile_hangout.games import GameService, _ActiveTicTacToe
 from bot.mobile_hangout.media import GifResult, KlipyService, MediaError, YouTubeService
 from bot.mobile_hangout.models import GroupMessage, Member
 from bot.mobile_hangout.scheduler import FIXED_POSTS, HangoutScheduler
@@ -180,17 +181,139 @@ class HangoutCoreTests(unittest.TestCase):
         )
         return HangoutApp(cls.make_settings(session_file), ai_settings)
 
-    def test_invalid_active_hero_guess_state_is_rejected(self):
+    def test_invalid_active_hangman_state_is_rejected(self):
         with TemporaryDirectory() as temp_dir:
             async def run():
                 store = HangoutStore(Path(temp_dir) / "hangout.sqlite3")
-                await store.set_json_state("active_guess", {"answer": "Layla"})
+                await store.set_json_state("active_hangman", {"answer": "Layla"})
                 games = GameService(store, HEROES_FILE)
 
                 with self.assertRaisesRegex(ValueError, "invalid shape"):
-                    await games.start_guess()
+                    await games.start_hangman()
                 with self.assertRaisesRegex(ValueError, "invalid shape"):
-                    await games.check_guess("Layla")
+                    await games.guess_hangman("Layla", "member-1", "Rafi")
+
+            asyncio.run(run())
+
+    def test_hero_catalog_includes_roster_roles_skills_and_specs(self):
+        async def run():
+            games = GameService(
+                HangoutStore(Path("unused.sqlite3")),
+                HEROES_FILE,
+            )
+            heroes = await games._load_heroes()
+            catalog = json.loads(HEROES_FILE.read_text(encoding="utf-8"))
+            self.assertGreaterEqual(len(heroes), 100)
+            self.assertTrue(
+                all(
+                    hero["roles"]
+                    and hero["lanes"]
+                    and hero.get("specialties")
+                    and hero.get("ratings")
+                    and hero.get("skills")
+                    for hero in catalog
+                )
+            )
+
+        asyncio.run(run())
+
+    def test_ttt_bot_wins_before_blocking_and_uses_center(self):
+        self.assertEqual(
+            GameService._bot_move(["O", "O", "", "X", "X", "", "", "", ""]),
+            2,
+        )
+        self.assertEqual(
+            GameService._bot_move(["X", "X", "", "O", "", "", "", "", ""]),
+            2,
+        )
+        self.assertEqual(
+            GameService._bot_move(["X", "", "", "", "", "", "", "", ""]),
+            4,
+        )
+
+    def test_ttt_detects_a_win_and_a_full_board_draw(self):
+        active: _ActiveTicTacToe = {
+            "board": ["X", "X", "X", "O", "O", "", "", "", ""],
+            "players": {
+                "X": {"user_id": "member-1", "username": "Rafi"},
+                "O": {"user_id": "member-2", "username": "Mina"},
+            },
+            "mode": "friend",
+            "status": "playing",
+            "turn": "X",
+            "updated_at": 0,
+        }
+        result = GameService._ttt_result(active)
+        assert result is not None
+        self.assertIn("Rafi wins", result)
+
+        active["board"] = ["X", "O", "X", "X", "O", "O", "O", "X", "X"]
+        self.assertEqual(GameService._ttt_result(active), "It's a draw! GG.")
+
+    def test_ttt_challenge_restricts_moves_and_expires(self):
+        with TemporaryDirectory() as temp_dir:
+            async def run():
+                store = HangoutStore(Path(temp_dir) / "hangout.sqlite3")
+                games = GameService(store, HEROES_FILE)
+                challenge = await games.start_ttt("member-1", "Rafi", "@Mina")
+                self.assertIn("Mina", challenge)
+                self.assertIn("Type /accept", challenge)
+
+                rejected = await games.accept_ttt("member-3", "Other")
+                self.assertIn("Only the challenged player", rejected)
+                accepted = await games.accept_ttt("member-2", "Mina")
+                self.assertIn("Rafi's turn", accepted)
+                rejected_move = await games.move_ttt("member-3", 3)
+                self.assertIn("aren't assigned", rejected_move)
+                moved = await games.move_ttt("member-1", 3)
+                self.assertIn("❌", moved)
+                self.assertIn("Mina's turn", moved)
+
+                active = await games._load_ttt()
+                assert active is not None
+                active["updated_at"] = 0
+                await store.set_json_state("active_ttt", active)
+                expired = await games.move_ttt("member-1", 2)
+                self.assertIn("No active tic-tac-toe match", expired)
+
+            asyncio.run(run())
+
+    def test_hangman_reveals_letters_awards_persistent_stats_point(self):
+        with TemporaryDirectory() as temp_dir:
+            async def run():
+                database_path = Path(temp_dir) / "hangout.sqlite3"
+                store = HangoutStore(database_path)
+                games = GameService(store, HEROES_FILE)
+                hero = {"name": "Miya", "roles": ["Marksman"], "lanes": ["Gold"]}
+                with patch("bot.mobile_hangout.games.random.choice", return_value=hero):
+                    started = await games.start_hangman()
+                    self.assertIn("_ _ _ _", started)
+                    self.assertIn("Hint: Marksman / Gold", started)
+                    await games.guess_hangman("m", "member-1", "Rafi")
+                    wrong = await games.guess_hangman("z", "member-2", "Mina")
+                    self.assertIn("❤️❤️❤️❤️❤️🤍", wrong)
+                    await games.guess_hangman("i", "member-3", "Tani")
+                    await games.guess_hangman("y", "member-4", "Sami")
+                    won = await games.guess_hangman("a", "member-1", "Rafi")
+
+                self.assertIn("Rafi got it", won)
+                self.assertEqual((await store.match_stats())[0]["hangman_points"], 1)
+                restarted = HangoutStore(database_path)
+                self.assertEqual((await restarted.match_stats())[0]["hangman_points"], 1)
+
+                app = SimpleNamespace(
+                    store=restarted,
+                    settings=SimpleNamespace(heroes_file=HEROES_FILE),
+                    instagram=SimpleNamespace(username="squad_bot"),
+                    brain=SimpleNamespace(reply=AsyncMock()),
+                )
+                handler = CommandHandler(app)
+                stats = await handler.stats(
+                    GroupMessage("1", "member-1", "/stats", "2026-01-01T00:00:00+00:00", False, False),
+                    "Rafi",
+                    "",
+                )
+                self.assertIn("Hangman 1", stats)
 
             asyncio.run(run())
 
@@ -1139,17 +1262,10 @@ class HangoutCoreTests(unittest.TestCase):
                 recent_chat = AsyncMock(return_value=[])
 
                 with patch.object(handler.store, "recent_chat", new=recent_chat):
-                    with patch.object(
-                        handler.games,
-                        "check_guess",
-                        new_callable=AsyncMock,
-                        return_value="Correct!",
-                    ) as check_guess:
-                        await handler.handle(
-                            GroupMessage("1", "member-1", "😒💢", "2026-01-01T00:00:00+00:00", False, False),
-                            "Rafi",
-                        )
-                check_guess.assert_not_awaited()
+                    await handler.handle(
+                        GroupMessage("1", "member-1", "😒💢", "2026-01-01T00:00:00+00:00", False, False),
+                        "Rafi",
+                    )
                 app.brain.reply.assert_not_awaited()
                 app.send_text.assert_not_awaited()
 
@@ -1199,12 +1315,7 @@ class HangoutCoreTests(unittest.TestCase):
                     False,
                 )
 
-                with patch.object(
-                    handler.games,
-                    "check_guess",
-                    new=AsyncMock(return_value=None),
-                ):
-                    await handler.handle(message, "Rafi")
+                await handler.handle(message, "Rafi")
 
                 brain.reply.assert_awaited_once()
                 send_text.assert_not_awaited()
@@ -1720,7 +1831,7 @@ class HangoutCoreTests(unittest.TestCase):
                 self.assertNotIn("/mute", help_text)
                 self.assertNotIn("/unmute", help_text)
                 self.assertIn("━━━━━━━━━━━━━━━━━━━━", help_text)
-                self.assertLessEqual(len(help_text), 900)
+                self.assertLessEqual(len(help_text), 1400)
 
                 invalid_squad = GroupMessage(
                     "2", "member-1", "/squad tonight", "2026-01-01T00:01:00+00:00", False, False
@@ -1728,6 +1839,39 @@ class HangoutCoreTests(unittest.TestCase):
                 await handler.handle(invalid_squad, "Rafi")
                 self.assertIn("HH:MM", app.send_text.await_args.args[0])
                 app.brain.reply.assert_not_awaited()
+
+        asyncio.run(run())
+
+    def test_ttt_and_hangman_commands_do_not_call_ai(self):
+        async def run():
+            with TemporaryDirectory() as temp_dir:
+                app = SimpleNamespace(
+                    store=HangoutStore(Path(temp_dir) / "hangout.sqlite3"),
+                    settings=SimpleNamespace(heroes_file=HEROES_FILE),
+                    instagram=SimpleNamespace(username="squad_bot"),
+                    brain=SimpleNamespace(reply=AsyncMock()),
+                    send_text=AsyncMock(),
+                )
+                handler = CommandHandler(app)
+                messages = (
+                    GroupMessage("1", "member-1", "/ttt", "2026-01-01T00:00:00+00:00", False, False),
+                    GroupMessage("2", "member-1", "/move 5", "2026-01-01T00:00:01+00:00", False, False),
+                    GroupMessage("3", "member-1", "/quit", "2026-01-01T00:00:02+00:00", False, False),
+                    GroupMessage("4", "member-1", "/hangman", "2026-01-01T00:00:03+00:00", False, False),
+                    GroupMessage("5", "member-1", "/g a", "2026-01-01T00:00:04+00:00", False, False),
+                )
+                for message in messages[:3]:
+                    await handler.handle(message, "Rafi")
+                with patch(
+                    "bot.mobile_hangout.games.random.choice",
+                    return_value={"name": "Miya", "roles": ["Marksman"], "lanes": ["Gold"]},
+                ):
+                    for message in messages[3:]:
+                        await handler.handle(message, "Rafi")
+
+                app.brain.reply.assert_not_awaited()
+                self.assertEqual(app.send_text.await_count, len(messages))
+                self.assertIn("🎯 Guess the hero", app.send_text.await_args.args[0])
 
         asyncio.run(run())
 
@@ -1946,6 +2090,36 @@ class HangoutCoreTests(unittest.TestCase):
 
                 to_thread.assert_awaited_once()
                 app.send_video.assert_awaited_once_with(downloaded)
+
+        asyncio.run(run())
+
+    def test_youtube_signin_verification_sends_original_link(self):
+        async def run():
+            with TemporaryDirectory() as temp_dir:
+                service = YouTubeService(
+                    self.make_settings(Path(temp_dir) / "session.json")
+                )
+                url = "https://youtu.be/clip"
+                app = SimpleNamespace(
+                    send_text=AsyncMock(),
+                    send_video=AsyncMock(),
+                )
+                downloader = AsyncMock(
+                    side_effect=DownloadError(
+                        "Sign in to confirm you're not a bot"
+                    )
+                )
+
+                with patch(
+                    "bot.mobile_hangout.media.asyncio.to_thread",
+                    new=downloader,
+                ):
+                    await service.send_or_link(url, app)
+
+                reply = app.send_text.await_args.args[0]
+                self.assertIn("requires sign-in verification", reply)
+                self.assertIn(url, reply)
+                app.send_video.assert_not_awaited()
 
         asyncio.run(run())
 

@@ -183,15 +183,34 @@ class YouTubeService:
         async with aiofiles.tempfile.TemporaryDirectory(
             prefix="ml-hangout-video-",
         ) as temp_dir:
+            requires_signin_verification = False
             try:
                 path = await asyncio.to_thread(self._download_if_small, url, Path(temp_dir))
             except DownloadError as error:
-                logging.info("yt-dlp could not download clip: %s", error.msg)
+                requires_signin_verification = self._requires_signin_verification(
+                    error.msg
+                )
+                if requires_signin_verification:
+                    logging.info(
+                        "YouTube requires sign-in verification; sending the original link."
+                    )
+                else:
+                    logging.info("yt-dlp could not download clip: %s", error.msg)
                 path = None
             if path is None:
+                if requires_signin_verification:
+                    fallback = (
+                        "YouTube requires sign-in verification to fetch that clip. "
+                        f"Open the original video in YouTube: {url}"
+                    )
+                else:
+                    fallback = (
+                        "That clip is too long, too large, or couldn't be downloaded. "
+                        f"Watch it here: {url}"
+                    )
                 await self._send_text(
                     app,
-                    f"That clip is too long, too large, or couldn't be downloaded. Watch it here: {url}",
+                    fallback,
                     thread_id,
                 )
                 return
@@ -199,6 +218,14 @@ class YouTubeService:
                 await app.send_video(path)
             else:
                 await app.send_video(path, thread_id=thread_id)
+
+    @staticmethod
+    def _requires_signin_verification(error_message: str) -> bool:
+        normalized = error_message.casefold().replace("’", "'")
+        return (
+            "sign in to confirm" in normalized
+            or "confirm you're not a bot" in normalized
+        )
 
     @staticmethod
     async def _send_text(app, text: str, thread_id: int | None) -> None:

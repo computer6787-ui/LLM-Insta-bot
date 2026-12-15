@@ -51,7 +51,10 @@ immediately when the connection is healthy.
 `MEMBER_REFRESH_SECONDS` defaults to 10,800 (three hours). Automatic posting can
 be disabled with `AUTO_POSTS_ENABLED=false`. YouTube clips default to at most
 5 minutes, 480p, and 20 MiB; change the limits with
-`YOUTUBE_MAX_DURATION_SECONDS` and `YOUTUBE_MAX_FILE_BYTES`.
+`YOUTUBE_MAX_DURATION_SECONDS` and `YOUTUBE_MAX_FILE_BYTES`. If YouTube requires
+sign-in verification for a download, the bot sends the original watch link
+instead; it does not bypass that check. Use `/gif [mood]` for short KLIPY
+animations.
 
 ## Render hosting
 
@@ -133,8 +136,12 @@ session, local state files, SQLite data, and logs are ignored by Git. Never shar
   they reset when the bot process restarts. Message text is never persisted.
   Seen message IDs are retained in a bounded local file to prevent duplicate
   replies after restart.
-- Persists only match reports and `/remember` memories in the configured
-  database. The bot does not query it during inbox or scheduler polling.
+- Tic-tac-toe and Hero Hangman are code-driven, with one active game per
+  conversation and a five-minute inactivity timeout. Hangman winners earn
+  persistent points shown by `/stats`.
+- Persists match reports, Hangman points, and `/remember` memories in the
+  configured database. The bot does not query it during inbox or scheduler
+  polling.
 - AI requests wait for the configured endpoint (no local timeout). API failures
   and withheld reasoning are logged; no canned reply is sent.
 - Scheduled messages run from 06:00 until 01:00 Dhaka time. The scheduler picks
@@ -152,17 +159,22 @@ session, local state files, SQLite data, and logs are ignored by Git. Never shar
 - The AI brain is used for addressed conversational replies, `/story`,
   `/roast me`, and scheduled posts. Slash commands with fixed outcomes use
   hardcoded responses instead.
-- For explicit search requests and factual questions it is unsure about, the AI
-  can use FreeLLMAPI's `POST /v1/search` endpoint with the configured
-  `OPENAI_API_BASE` and `OPENAI_API_KEY`. Search engines must be enabled in
-  FreeLLMAPI; search results are treated as untrusted and source links are
-  included when useful.
+- For explicit search requests, current facts, or Mobile Legends hero details
+  missing from local data, the AI can use FreeLLMAPI's `POST /v1/search`
+  endpoint with the configured `OPENAI_API_BASE` and `OPENAI_API_KEY`. Search
+  engines must be enabled in FreeLLMAPI; search results are treated as
+  untrusted and source links are included when useful.
 - Refreshes member IDs and usernames at startup and every few hours. Scheduled
   tags rotate through the stored roster. Instagram's `aiograpi` text-send
   method does not expose a structured mention field, so `@username` is sent as
   text and notification behavior is not guaranteed.
-- Hero names, roles, and lanes come only from `heroes.json`. Add or correct data
-  there rather than relying on the model to invent game facts.
+- `heroes.json` includes the 133-hero roster, roles, lanes, specialties,
+  ratings, and skill names from the community-maintained
+  [MLBBDex API](https://mlbbdex.com/api/v1/heroes) (CC-BY-SA attribution per
+  the API response; roster checked 2026-12-15). It is a static snapshot and
+  should be refreshed as patches change. Full skill descriptions are not
+  bundled; the AI searches, preferring official Mobile Legends sources, when
+  asked for missing skill details.
 - KLIPY GIFs are sent as animated MP4 attachments, not pasted URLs, and tracked
   so the same GIF is not reused within seven days. `/yt` downloads only eligible
   short clips within the size limit; otherwise it shares the YouTube link.
@@ -204,6 +216,18 @@ Unknown commands return a short `/help` hint.
 | `/tot` | `/tot` |
 | `/story [start\|continue]` | `/story continue` |
 | `/roast on\|off\|me` | `/roast on` |
+
+### 🎮 Games
+
+| Command | Example |
+| --- | --- |
+| `/ttt [@name]` | `/ttt @rafi` |
+| `/accept` | `/accept` |
+| `/move 1-9` | `/move 5` |
+| `/hangman` | `/hangman` |
+| `/g <letter\|name>` | `/g a` |
+| `/quit` | `/quit` |
+| `/guess` | Legacy alias for `/hangman` |
 
 ### 🧠 Inside jokes
 
@@ -251,7 +275,8 @@ settings persist under `data/`; logs are mounted under `logs/`.
 4. In the selected group, test a mention and a reply to the bot; send an
    ordinary message without either and confirm it is ignored.
 5. Try `/squad 21:00`, `/join roam`, `/win`, `/lose`, and `/stats`.
-6. Try `/hero`, `/guess` followed by a hero from `heroes.json`, and `/tot`.
+6. Try `/hero`, `/ttt`, `/ttt @name` and `/accept`, then `/hangman` with
+   `/g a` and `/g [hero name]`; check that `/stats` shows Hangman points.
 7. Try `/story`, `/roast on`, `/roast me`, `/roast off`, `/remember`, and
    `/forget`.
 8. With `KLIPY_API_KEY` configured, try `/gif victory` and confirm an animated
