@@ -5,7 +5,6 @@ from collections import OrderedDict
 from dataclasses import dataclass
 from datetime import datetime, timezone
 from pathlib import Path
-from time import perf_counter
 
 import aiofiles.tempfile
 
@@ -42,11 +41,8 @@ class HangoutApp:
         self.settings = settings
         self.store = HangoutStore(settings.database_path, settings.database_url)
         self._members_by_id: dict[str, Member] = {}
-        self._members_by_thread: dict[int, dict[str, Member]] = {}
         self._group_members_initialized = False
-        self._initialized_group_threads: set[int] = set()
         self._thread_stores: dict[int, HangoutStore] = {}
-        self._thread_commands: dict[int, CommandHandler] = {}
         self._reply_semaphore = asyncio.Semaphore(2)
         self._reply_tasks: set[asyncio.Task[None]] = set()
         self._replying_message_ids: set[str] = set()
@@ -69,36 +65,29 @@ class HangoutApp:
         await self.instagram.login()
         await self.instagram.select_group(self.store)
         await self.instagram.select_dm_thread()
-        for thread_id in self.instagram.group_thread_ids:
-            self.store_for_thread(thread_id)
+        self.store_for_thread(self.instagram.thread_id)
         self._klipy = KlipyService(
             self.settings.klipy_api_key,
             self.instagram.user_id,
             self.store,
         )
         await self.refresh_members()
-        for thread_id in self.instagram.group_thread_ids:
-            store = self.store_for_thread(thread_id)
-            disclosure_state = await store.get_state("bot_disclosure_sent")
-            if disclosure_state in {"true", "unknown"}:
-                continue
+        disclosure_state = await self.store.get_state("bot_disclosure_sent")
+        if disclosure_state not in {"true", "unknown"}:
             try:
                 await self.send_text(
                     f"Hey squad, I'm @{self.instagram.username}, an AI bot. "
-                    "I can reply when mentioned and help with ML squad commands—try /help.",
-                    thread_id=thread_id,
+                    "I can reply when mentioned and help with ML squad commands—try /help."
                 )
             except InstagramSendOutcomeUnknown:
-                await store.set_state("bot_disclosure_sent", "unknown")
+                await self.store.set_state("bot_disclosure_sent", "unknown")
                 logging.error(
-                    "Bot disclosure delivery is unknown for group %s; it will not be retried automatically.",
-                    thread_id,
+                    "Bot disclosure delivery is unknown; it will not be retried automatically."
                 )
             else:
-                await store.set_state("bot_disclosure_sent", "true")
+                await self.store.set_state("bot_disclosure_sent", "true")
         logging.info(
-            "Hangout bot connected to %s selected group(s) as @%s.",
-            len(self.instagram.group_thread_ids),
+            "Hangout bot connected to the selected private group as @%s.",
             self.instagram.username,
         )
         realtime_worker = await self._start_realtime()
@@ -316,50 +305,31 @@ class HangoutApp:
         )
 
     async def refresh_members(self) -> None:
-        for thread_id in self.instagram.group_thread_ids:
-            members = await self.instagram.fetch_members(thread_id)
-            store = self.store_for_thread(thread_id)
-            changes = await store.update_members(members, self.instagram.user_id)
-            current_members = {
-                member.user_id: member
-                for member in members
-                if member.user_id != self.instagram.user_id
-            }
-            previous_members = self._members_by_thread.get(thread_id, {})
-            announce_changes = thread_id in self._initialized_group_threads
-            self._members_by_thread[thread_id] = current_members
-            self._initialized_group_threads.add(thread_id)
-            if thread_id == self.instagram.thread_id:
-                self._members_by_id = current_members
-                self._group_members_initialized = True
-            if announce_changes:
-                for user_id in changes["joined"]:
-                    await self._announce_member_change(
-                        current_members[user_id],
-                        joining=True,
-                        thread_id=thread_id,
-                    )
-                for user_id in changes["left"]:
-                    await self._announce_member_change(
-                        previous_members[user_id],
-                        joining=False,
-                        thread_id=thread_id,
-                    )
-            if any(changes.values()):
-                logging.info(
-                    "Group %s roster changed: joined=%s left=%s renamed=%s",
-                    thread_id,
-                    len(changes["joined"]),
-                    len(changes["left"]),
-                    len(changes["renamed"]),
-                )
+        members = await self.instagram.fetch_members()
+        changes = await self.store.update_members(members, self.instagram.user_id)
+        current_members = {
+            member.user_id: member
+            for member in members
+            if member.user_id != self.instagram.user_id
+        }
+        announce_changes = self._group_members_initialized
+        previous_members = self._members_by_id
+        self._members_by_id = current_members
+        self._group_members_initialized = True
+        if announce_changes:
+            for user_id in changes["joined"]:
+                await self._announce_member_change(current_members[user_id], joining=True)
+            for user_id in changes["left"]:
+                await self._announce_member_change(previous_members[user_id], joining=False)
+        if any(changes.values()):
+            logging.info(
+                "Group roster changed: joined=%s left=%s renamed=%s",
+                len(changes["joined"]),
+                len(changes["left"]),
+                len(changes["renamed"]),
+            )
 
-    async def _announce_member_change(
-        self,
-        member: Member,
-        joining: bool,
-        thread_id: int | None = None,
-    ) -> None:
+    async def _announce_member_change(self, member: Member, joining: bool) -> None:
         if joining:
             message = random.choice(
                 (
@@ -384,10 +354,10 @@ class HangoutApp:
                 )
             )
             gif_query = "funny dramatic goodbye farewell"
-        await self.send_text(message, thread_id=thread_id)
+        await self.send_text(message)
         try:
             gif = await self.klipy.find_new_gif(gif_query)
-            await self.send_gif(gif, thread_id=thread_id)
+            await self.send_gif(gif)
         except MediaError as error:
             logging.warning("Automatic member-event GIF unavailable: %s", error)
 
@@ -422,20 +392,12 @@ class HangoutApp:
         username: str,
     ) -> None:
         try:
-            queued_at = perf_counter()
             async with self._reply_semaphore:
-                queue_wait = perf_counter() - queued_at
-                if queue_wait >= 0.1:
-                    logging.info(
-                        "Reply waited %.2f seconds for an available slot.",
-                        queue_wait,
-                    )
                 if message.is_group:
-                    await self.scheduler.note_human_message(
-                        message.sent_at,
-                        thread_id=message.thread_id,
-                    )
-                handler = self._command_handler_for_thread(message.thread_id)
+                    await self.scheduler.note_human_message(message.sent_at)
+                    handler = self.commands
+                else:
+                    handler = CommandHandler(self, thread_id=message.thread_id)
                 await handler.handle(message, username)
         finally:
             self._replying_message_ids.discard(message.message_id)
@@ -477,22 +439,12 @@ class HangoutApp:
             self._thread_stores[thread_id] = store
         return store
 
-    def _command_handler_for_thread(self, thread_id: int) -> CommandHandler:
-        if not self.instagram.group_thread_ids or thread_id == self.instagram.thread_id:
-            return self.commands
-        handler = self._thread_commands.get(thread_id)
-        if handler is None:
-            handler = CommandHandler(self, thread_id=thread_id)
-            self._thread_commands[thread_id] = handler
-        return handler
-
     def _username_for(self, message: GroupMessage) -> str:
         if message.is_bot:
             return self.instagram.username
         if message.username:
             return message.username
-        members = self._members_by_thread.get(message.thread_id, self._members_by_id)
-        member = members.get(message.user_id)
+        member = self._members_by_id.get(message.user_id)
         return member.username if member else message.user_id or "group member"
 
     @property

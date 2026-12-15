@@ -10,10 +10,6 @@ services:
         value: "1"
       - key: INSTAGRAM_SESSIONID
         sync: false
-      - key: INSTAGRAM_GROUP_ID
-        sync: false
-      - key: INSTAGRAM_GROUP_ID_2
-        sync: false
       - key: OPENAI_API_BASE
         sync: false
       - key: OPENAI_API_KEY

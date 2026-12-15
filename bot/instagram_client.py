@@ -60,7 +60,6 @@ class InstagramClient:
         self._call_lock = asyncio.Lock()
         self.logged_in = False
         self._thread_id: int | None = None
-        self._group_thread_ids: list[int] = []
         self._dm_thread_id: int | None = None
         self._dm_username = ""
         self._thread_is_group: dict[int, bool] = {}
@@ -75,18 +74,8 @@ class InstagramClient:
         retry_delay = 30
         while True:
             try:
-                lock_wait_started = time.perf_counter()
                 async with self._call_lock:
-                    call_started = time.perf_counter()
-                    try:
-                        return await method(*args, **kwargs)
-                    finally:
-                        logging.debug(
-                            "Instagram API call %s: lock wait %.2fs, request %.2fs.",
-                            getattr(method, "__name__", type(method).__name__),
-                            call_started - lock_wait_started,
-                            time.perf_counter() - call_started,
-                        )
+                    return await method(*args, **kwargs)
             except _ATTENTION_ERRORS as error:
                 logging.critical(
                     "Instagram requires human attention; stopping all bot activity. "
@@ -152,8 +141,6 @@ class InstagramClient:
 
     async def select_group(self, store: HangoutStore) -> None:
         self._require_login()
-        self._thread_id = None
-        self._group_thread_ids.clear()
         configured_id = self.config.instagram_group_id
         if configured_id:
             try:
@@ -174,9 +161,8 @@ class InstagramClient:
                 else:
                     if thread.is_group:
                         self._thread_id = thread_id
-                        self._register_group(thread_id)
+                        self._thread_is_group[thread_id] = True
                         await self._save_selected_group(store, thread_id)
-                        await self._select_second_group()
                         logging.info("Using configured Instagram group id=%s.", thread_id)
                         return
                     logging.warning(
@@ -199,8 +185,7 @@ class InstagramClient:
             else:
                 if thread.is_group:
                     self._thread_id = thread_id
-                    self._register_group(thread_id)
-                    await self._select_second_group()
+                    self._thread_is_group[thread_id] = True
                     return
                 logging.warning("The saved Instagram conversation is not a group; choose again.")
             await store.set_state("instagram_thread_id", "")
@@ -226,45 +211,15 @@ class InstagramClient:
 
         selected = groups[0]
         self._thread_id = self._parse_thread_id(selected.id)
-        self._register_group(self._thread_id)
+        self._thread_is_group[self._thread_id] = True
         await self._save_selected_group(store, self._thread_id)
-        await self._select_second_group()
         title = (selected.thread_title or "").strip() or "Unnamed group"
         logging.info(
             "Automatically selected first visible Instagram group: title=%r id=%s. "
-            "Set INSTAGRAM_GROUP_ID to choose the primary group and "
-            "INSTAGRAM_GROUP_ID_2 to add a second group.",
+            "Set INSTAGRAM_GROUP_ID to select another group.",
             title,
             self._thread_id,
         )
-
-    def _register_group(self, thread_id: int) -> None:
-        if thread_id not in self._group_thread_ids:
-            self._group_thread_ids.append(thread_id)
-        self._thread_is_group[thread_id] = True
-
-    async def _select_second_group(self) -> None:
-        configured_id = self.config.instagram_group_id_2
-        if not configured_id:
-            return
-        try:
-            thread_id = self._parse_thread_id(configured_id)
-        except RuntimeError as error:
-            raise RuntimeError("INSTAGRAM_GROUP_ID_2 must be a positive numeric thread ID.") from error
-        if thread_id == self.thread_id:
-            raise RuntimeError("INSTAGRAM_GROUP_ID_2 must be different from the primary group.")
-        try:
-            thread = await self._call(self.cl.direct_thread, thread_id, amount=1)
-        except DirectThreadNotFound as error:
-            raise RuntimeError(
-                f"Configured second Instagram group id={thread_id} is unavailable."
-            ) from error
-        if not thread.is_group:
-            raise RuntimeError(
-                f"Configured second Instagram thread id={thread_id} is not a group."
-            )
-        self._register_group(thread_id)
-        logging.info("Using configured second Instagram group id=%s.", thread_id)
 
     async def select_dm_thread(self) -> None:
         self._require_login()
@@ -353,7 +308,7 @@ class InstagramClient:
 
     @staticmethod
     def realtime_message_reference(payload: Any) -> tuple[int, str] | None:
-        message = InstagramClient._realtime_event_message(payload)
+        message = payload.get("message") if isinstance(payload, dict) else None
         if not isinstance(message, dict):
             return None
 
@@ -396,7 +351,7 @@ class InstagramClient:
             logging.debug("Ignoring Instagram realtime event without message identifiers.")
             return None
         resolved_thread_id, message_id = reference
-        if resolved_thread_id in self.group_thread_ids:
+        if resolved_thread_id == self.thread_id:
             is_group = True
             username = ""
         elif resolved_thread_id == self._dm_thread_id:
@@ -405,7 +360,7 @@ class InstagramClient:
         else:
             return None
 
-        event_message = self._realtime_event_message(payload)
+        event_message = payload.get("message") if isinstance(payload, dict) else None
         if isinstance(event_message, dict):
             message = self._message_from_realtime_payload(
                 event_message,
@@ -531,7 +486,6 @@ class InstagramClient:
     async def connect_realtime(self, on_message: Callable[[Any], None]) -> None:
         self._require_login()
         self.cl.realtime_on("message", on_message)
-        self.cl.realtime_on("direct", on_message)
         try:
             realtime = await self.cl.realtime_connect()
             await realtime.direct_subscribe(amount=1)
@@ -659,12 +613,6 @@ class InstagramClient:
     def dm_thread_id(self) -> int | None:
         return self._dm_thread_id
 
-    @property
-    def group_thread_ids(self) -> tuple[int, ...]:
-        if self._group_thread_ids:
-            return tuple(self._group_thread_ids)
-        return (self._thread_id,) if self._thread_id is not None else ()
-
     def _require_login(self) -> None:
         if not self.logged_in:
             raise RuntimeError("Instagram client is not logged in.")
@@ -704,20 +652,6 @@ class InstagramClient:
                 else ""
             ),
         )
-
-    @staticmethod
-    def _realtime_event_message(payload: Any) -> dict[str, Any] | None:
-        if not isinstance(payload, dict):
-            return None
-        message = payload.get("message")
-        if not isinstance(message, dict):
-            message = payload if isinstance(payload.get("path"), str) else None
-        if not isinstance(message, dict):
-            return None
-        value = message.get("value")
-        if isinstance(value, dict):
-            return {**message, **value}
-        return message
 
     @staticmethod
     def _parse_thread_id(value: Any) -> int:

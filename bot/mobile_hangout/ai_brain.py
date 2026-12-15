@@ -262,41 +262,32 @@ class AIBrain:
         ]
         request_started = time.perf_counter()
         try:
-            async def complete(tool_choice: str | None, stage: str):
-                completion_started = time.perf_counter()
-                try:
-                    if can_search:
-                        return await acompletion(
-                            model=model,
-                            api_base=self.settings.api_base,
-                            api_key=self.settings.api_key,
-                            messages=messages,
-                            tools=[_SEARCH_TOOL],
-                            tool_choice=tool_choice or "auto",
-                            temperature=0.75,
-                            max_tokens=220,
-                            timeout=None,
-                            num_retries=0,
-                            stream=False,
-                        )
+            async def complete(tool_choice: str | None):
+                if can_search:
                     return await acompletion(
                         model=model,
                         api_base=self.settings.api_base,
                         api_key=self.settings.api_key,
                         messages=messages,
+                        tools=[_SEARCH_TOOL],
+                        tool_choice=tool_choice or "auto",
                         temperature=0.75,
                         max_tokens=220,
                         timeout=None,
                         num_retries=0,
                         stream=False,
                     )
-                finally:
-                    logging.debug(
-                        "AI completion stage=%s tools_available=%s took %.2f seconds.",
-                        stage,
-                        can_search,
-                        time.perf_counter() - completion_started,
-                    )
+                return await acompletion(
+                    model=model,
+                    api_base=self.settings.api_base,
+                    api_key=self.settings.api_key,
+                    messages=messages,
+                    temperature=0.75,
+                    max_tokens=220,
+                    timeout=None,
+                    num_retries=0,
+                    stream=False,
+                )
 
             if can_search and _SEARCH_INTENT.search(message):
                 search_results = await self._search_web(message)
@@ -323,12 +314,9 @@ class AIBrain:
                         },
                     ]
                 )
-                response = await complete("none", "explicit-search-followup")
+                response = await complete("none")
             else:
-                response = await complete(
-                    "auto" if allow_search else None,
-                    "initial",
-                )
+                response = await complete("auto" if allow_search else None)
                 if not isinstance(response, ModelResponse):
                     raise RuntimeError(
                         "AI provider returned an unexpected streaming response."
@@ -337,11 +325,6 @@ class AIBrain:
                 tool_calls = (
                         assistant_message.tool_calls or [] if can_search else []
                 )
-                if can_search:
-                    logging.debug(
-                        "AI response requested %d web search tool call(s).",
-                        len(tool_calls),
-                    )
                 if tool_calls:
                     messages.append(assistant_message.model_dump(exclude_none=True))
                     for index, tool_call in enumerate(tool_calls):
@@ -372,7 +355,7 @@ class AIBrain:
                                 "content": json.dumps(result, ensure_ascii=False),
                             }
                         )
-                    response = await complete("none", "tool-followup")
+                    response = await complete("none")
         except (
             asyncio.TimeoutError,
             APIConnectionError,
@@ -415,7 +398,6 @@ class AIBrain:
             (base.scheme, base.netloc, f"{path}/search", "", "")
         )
         timeout = aiohttp.ClientTimeout(total=15)
-        search_started = time.perf_counter()
         try:
             async with aiohttp.ClientSession(timeout=timeout) as session:
                 async with session.post(
@@ -435,11 +417,6 @@ class AIBrain:
         except (aiohttp.ClientError, asyncio.TimeoutError, json.JSONDecodeError) as error:
             logging.warning("Web search request failed: %s", type(error).__name__)
             return {"error": "Search service is temporarily unavailable."}
-        finally:
-            logging.debug(
-                "Web search took %.2f seconds.",
-                time.perf_counter() - search_started,
-            )
 
         if not isinstance(payload, dict) or not isinstance(payload.get("results"), list):
             logging.warning("Web search endpoint returned an unexpected response.")
