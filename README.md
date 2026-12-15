@@ -79,10 +79,14 @@ Create a Supabase project, then deploy the Blueprint from Render by connecting
 this repository. In Supabase, open **Connect** and choose the **Transaction
 pooler** PostgreSQL connection string (it starts with `postgresql://`). Add it
 in Render as `SUPABASE_DB_URL`; the `https://...supabase.co` project URL is not
-a database connection string. Do not paste the connection string into chat or
-commit it. The bot connects only when a match or memory command needs storage;
-it creates only the `matches` and `memories` tables. Existing local SQLite data
-is not copied automatically; the new Supabase database starts empty.
+a database connection string. Do not paste the connection string into chat or commit it. The bot connects
+only when a match or memory command needs storage. `/remember [text]` saves
+notes as a JSON list in one `memory_containers` row keyed by the saver’s
+Instagram user ID. Recall and `/forget` access only that user’s container;
+ordinary replies do not query storage. Existing notes with known owners migrate
+into their containers; older ownerless notes are not recalled until re-saved.
+Existing local SQLite data is not copied automatically; the new Supabase
+database starts empty.
 
 Enter these values in Render for the Blueprint's unsynced variables. Use your
 existing `.env` values for Instagram and AI credentials; do not upload or copy
@@ -157,8 +161,8 @@ session, local state files, SQLite data, and logs are ignored by Git. Never shar
   polling.
 - AI requests wait for the configured endpoint (no local timeout). API failures
   and withheld reasoning are logged; no canned reply is sent.
-- Scheduled messages run from 06:00 until 01:00 Dhaka time. The scheduler picks
-  a random minute each hour; after two ignored posts, it waits three hours
+- Scheduled messages run from 06:00 until 01:00 Dhaka time. The scheduler posts
+  every 30 minutes; after two ignored posts, it waits three hours
   between posts until a member replies. Automatic posts target only the selected
   squad group and use AI-generated greetings or topics; member tags can still
   include a KLIPY meme. The dashboard can mute them without affecting replies.
@@ -168,7 +172,7 @@ session, local state files, SQLite data, and logs are ignored by Git. Never shar
   22:00 (ranked), and 01:00 (goodnight), Asia/Dhaka. Each slot randomly picks
   from ten messages and posts at most once per local day, retrying up to five
   minutes after the scheduled time if delayed. They follow the same
-  automatic-posts setting as the hourly AI schedule.
+  automatic-posts setting as the 30-minute AI schedule.
 - The AI brain is used for addressed conversational replies, `/story`,
   `/roast me`, and scheduled posts. Slash commands with fixed outcomes use
   hardcoded responses instead.

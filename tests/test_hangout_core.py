@@ -2,6 +2,7 @@ import asyncio
 import json
 import logging
 import os
+import sqlite3
 import unittest
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
@@ -432,13 +433,122 @@ class HangoutCoreTests(unittest.TestCase):
                     False,
                 )
                 await first_store.record_match("member-1", "Rafi", "win")
-                self.assertTrue(await first_store.remember("inside joke"))
+                self.assertTrue(await first_store.remember("inside joke", "member-1"))
+                self.assertTrue(await first_store.remember("plays Gusion", "member-1"))
 
                 restarted_store = HangoutStore(path)
                 self.assertIsNone(await restarted_store.get_state("runtime-only"))
                 self.assertEqual(await restarted_store.recent_chat(), [])
                 self.assertEqual((await restarted_store.match_stats())[0]["wins"], 1)
-                self.assertEqual(await restarted_store.memories(), ["inside joke"])
+                self.assertEqual(
+                    await restarted_store.memories("member-1"),
+                    ["inside joke", "plays Gusion"],
+                )
+                self.assertEqual(await restarted_store.memories("member-2"), [])
+                async with restarted_store.database.connection() as connection:
+                    cursor = await connection.execute(
+                        "SELECT user_id, notes FROM memory_containers WHERE user_id = ?",
+                        ("member-1",),
+                    )
+                    container = await cursor.fetchone()
+                self.assertEqual(container["user_id"], "member-1")
+                self.assertEqual(
+                    json.loads(container["notes"]),
+                    ["inside joke", "plays Gusion"],
+                )
+
+        asyncio.run(run())
+
+    def test_memory_search_returns_the_most_relevant_saved_notes(self):
+        async def run():
+            with TemporaryDirectory() as temp_dir:
+                store = HangoutStore(Path(temp_dir) / "hangout.sqlite3")
+                await store.remember("Lord was at 2% health", "member-1")
+                await store.remember("Miya takes the gold lane", "member-1")
+
+                results = await store.search_memories(
+                    "What did I tell you about Lord at 2%?",
+                    "member-1",
+                )
+
+                self.assertEqual(results, ["Lord was at 2% health"])
+
+        asyncio.run(run())
+
+    def test_saved_memories_are_private_to_the_user_who_saved_them(self):
+        async def run():
+            with TemporaryDirectory() as temp_dir:
+                store = HangoutStore(Path(temp_dir) / "hangout.sqlite3")
+                await store.remember("I play Gusion", "member-1")
+                await store.remember("I play Tigreal", "member-2")
+                self.assertTrue(await store.remember("I play Gusion", "member-3"))
+
+                first_user = await store.search_memories("What do I play?", "member-1")
+                second_user = await store.search_memories("What do I play?", "member-2")
+
+                self.assertEqual(first_user, ["I play Gusion"])
+                self.assertEqual(second_user, ["I play Tigreal"])
+                self.assertEqual(await store.memories("member-3"), ["I play Gusion"])
+                self.assertFalse(await store.forget("I play Gusion", "member-2"))
+                self.assertTrue(await store.forget("I play Gusion", "member-1"))
+
+        asyncio.run(run())
+
+    def test_legacy_memories_are_not_recalled_until_saved_with_an_owner(self):
+        async def run():
+            with TemporaryDirectory() as temp_dir:
+                path = Path(temp_dir) / "hangout.sqlite3"
+                with sqlite3.connect(path) as connection:
+                    connection.execute(
+                        "CREATE TABLE memories ("
+                        "id INTEGER PRIMARY KEY AUTOINCREMENT, "
+                        "text TEXT NOT NULL UNIQUE, created_at TEXT NOT NULL)"
+                    )
+                    connection.execute(
+                        "INSERT INTO memories(text, created_at) VALUES(?, ?)",
+                        ("old note", "2026-01-01T00:00:00+00:00"),
+                    )
+                connection.close()
+
+                store = HangoutStore(path)
+                self.assertEqual(await store.search_memories("old note", "member-1"), [])
+                self.assertTrue(await store.remember("old note", "member-2"))
+                self.assertEqual(await store.memories("member-1"), [])
+                self.assertEqual(await store.memories("member-2"), ["old note"])
+
+        asyncio.run(run())
+
+    def test_legacy_owned_memories_migrate_into_user_containers(self):
+        async def run():
+            with TemporaryDirectory() as temp_dir:
+                path = Path(temp_dir) / "hangout.sqlite3"
+                with sqlite3.connect(path) as connection:
+                    connection.execute(
+                        "CREATE TABLE memories ("
+                        "id INTEGER PRIMARY KEY AUTOINCREMENT, "
+                        "text TEXT NOT NULL UNIQUE, created_at TEXT NOT NULL)"
+                    )
+                    connection.execute(
+                        "CREATE TABLE memory_owners ("
+                        "memory_id INTEGER NOT NULL, user_id TEXT NOT NULL, "
+                        "PRIMARY KEY(memory_id, user_id))"
+                    )
+                    connection.execute(
+                        "INSERT INTO memories(text, created_at) VALUES(?, ?)",
+                        ("owned legacy note", "2026-01-01T00:00:00+00:00"),
+                    )
+                    connection.execute(
+                        "INSERT INTO memory_owners(memory_id, user_id) VALUES(?, ?)",
+                        (1, "member-1"),
+                    )
+                connection.close()
+
+                store = HangoutStore(path)
+                self.assertEqual(
+                    await store.memories("member-1"),
+                    ["owned legacy note"],
+                )
+                self.assertEqual(await store.memories("member-2"), [])
 
         asyncio.run(run())
 
@@ -1396,6 +1506,55 @@ class HangoutCoreTests(unittest.TestCase):
 
         asyncio.run(run())
 
+    def test_only_memory_related_replies_query_saved_notes(self):
+        async def run():
+            with TemporaryDirectory() as temp_dir:
+                store = HangoutStore(Path(temp_dir) / "hangout.sqlite3")
+                store.search_memories = AsyncMock(return_value=["Lord was at 2% health"])
+                brain = SimpleNamespace(reply=AsyncMock(return_value=None))
+                app = SimpleNamespace(
+                    store=store,
+                    settings=SimpleNamespace(heroes_file=HEROES_FILE),
+                    instagram=SimpleNamespace(username="squad_bot"),
+                    brain=brain,
+                    send_text=AsyncMock(),
+                )
+                handler = CommandHandler(app)
+                casual = GroupMessage(
+                    "message-1",
+                    "member-1",
+                    "@squad_bot hi",
+                    "2026-01-01T00:01:00+00:00",
+                    False,
+                    False,
+                )
+                joke_request = GroupMessage(
+                    "message-2",
+                    "member-1",
+                    "@squad_bot tell me a joke",
+                    "2026-01-01T00:01:30+00:00",
+                    False,
+                    False,
+                )
+                recall = GroupMessage(
+                    "message-3",
+                    "member-1",
+                    "@squad_bot what did I tell you about Lord?",
+                    "2026-01-01T00:02:00+00:00",
+                    False,
+                    False,
+                )
+
+                await handler.handle(casual, "Rafi")
+                await handler.handle(joke_request, "Rafi")
+                store.search_memories.assert_not_awaited()
+                await handler.handle(recall, "Rafi")
+
+                store.search_memories.assert_awaited_once_with(recall.text, recall.user_id)
+                self.assertEqual(brain.reply.await_args.kwargs["memories"], ["Lord was at 2% health"])
+
+        asyncio.run(run())
+
     def test_story_and_roast_use_only_the_replied_to_message(self):
         async def run():
             with TemporaryDirectory() as temp_dir:
@@ -1558,11 +1717,34 @@ class HangoutCoreTests(unittest.TestCase):
             app = SimpleNamespace(store=FakeStore())
             scheduler = HangoutScheduler(app)
             overnight = datetime(2026, 12, 14, 4, 30, tzinfo=DHAKA_TZ)
-            with patch("bot.mobile_hangout.scheduler.random.randint", return_value=17):
-                await scheduler._send_auto_post_if_due(overnight)
+            await scheduler._send_auto_post_if_due(overnight)
             next_time = datetime.fromisoformat(app.store.state["auto_next_at"])
             next_local = next_time.astimezone(DHAKA_TZ)
-            self.assertEqual((next_local.hour, next_local.minute), (6, 17))
+            self.assertEqual((next_local.hour, next_local.minute), (6, 0))
+
+        asyncio.run(run())
+
+    def test_auto_posts_reschedule_after_thirty_minutes(self):
+        async def run():
+            store = FakeStore()
+            app = SimpleNamespace(store=store)
+            scheduler = HangoutScheduler(app)
+            now = datetime(2026, 12, 14, 10, 15, tzinfo=DHAKA_TZ)
+            await store.set_state(
+                "auto_next_at",
+                (now.astimezone(timezone.utc) - timedelta(minutes=1)).isoformat(),
+            )
+
+            with patch.object(
+                scheduler,
+                "_make_auto_post",
+                new=AsyncMock(return_value=True),
+            ):
+                await scheduler._send_auto_post_if_due(now)
+
+            next_time = datetime.fromisoformat(await store.get_state("auto_next_at"))
+            next_local = next_time.astimezone(DHAKA_TZ)
+            self.assertEqual((next_local.hour, next_local.minute), (10, 45))
 
         asyncio.run(run())
 
@@ -1577,20 +1759,19 @@ class HangoutCoreTests(unittest.TestCase):
             await store.set_state("auto_waiting_since", (now_utc - timedelta(hours=1)).isoformat())
 
             with patch.object(scheduler, "_make_auto_post", new_callable=AsyncMock) as make_post:
-                with patch("bot.mobile_hangout.scheduler.random.randint", return_value=20):
-                    await scheduler._send_auto_post_if_due(now)
-                    self.assertEqual(await store.get_state("auto_ignored_posts"), "1")
+                await scheduler._send_auto_post_if_due(now)
+                self.assertEqual(await store.get_state("auto_ignored_posts"), "1")
 
-                    await store.set_state("auto_next_at", (now_utc - timedelta(minutes=1)).isoformat())
-                    await store.set_state("auto_waiting_since", now_utc.isoformat())
-                    await scheduler._send_auto_post_if_due(now)
-                    self.assertEqual(await store.get_state("auto_ignored_posts"), "2")
-                    stored_next = await store.get_state("auto_next_at")
-                    if stored_next is None:
-                        raise AssertionError("The scheduler did not persist its next automatic post.")
-                    next_local = datetime.fromisoformat(stored_next).astimezone(DHAKA_TZ)
-                    self.assertEqual((next_local.hour, next_local.minute), (13, 20))
-                    self.assertEqual(make_post.await_count, 2)
+                await store.set_state("auto_next_at", (now_utc - timedelta(minutes=1)).isoformat())
+                await store.set_state("auto_waiting_since", now_utc.isoformat())
+                await scheduler._send_auto_post_if_due(now)
+                self.assertEqual(await store.get_state("auto_ignored_posts"), "2")
+                stored_next = await store.get_state("auto_next_at")
+                if stored_next is None:
+                    raise AssertionError("The scheduler did not persist its next automatic post.")
+                next_local = datetime.fromisoformat(stored_next).astimezone(DHAKA_TZ)
+                self.assertEqual((next_local.hour, next_local.minute), (13, 15))
+                self.assertEqual(make_post.await_count, 2)
 
             await scheduler.note_human_message((now_utc + timedelta(minutes=1)).isoformat())
             self.assertEqual(await store.get_state("auto_ignored_posts"), "0")

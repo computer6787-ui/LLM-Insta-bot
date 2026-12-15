@@ -1,5 +1,6 @@
 import asyncio
 import json
+import re
 from collections import OrderedDict
 from contextlib import asynccontextmanager
 from datetime import datetime, timedelta, timezone
@@ -8,6 +9,15 @@ from typing import AsyncGenerator, Iterable, TypedDict
 
 from .database import Database, DatabaseConnection
 from .models import Member
+
+
+_MEMORY_SEARCH_STOP_WORDS = {
+    "about", "ache", "are", "ase", "did", "do", "does", "er", "for", "i",
+    "inside", "is", "it", "ki", "me", "mone", "my", "our", "recall",
+    "remember", "remind", "said", "save", "saved", "say", "tell", "the",
+    "that", "this", "to", "we", "what", "when", "where", "who", "why", "you",
+}
+_MEMORY_SEARCH_TOKEN = re.compile(r"[^\W_]+", re.UNICODE)
 
 
 class _PlayerStats(TypedDict):
@@ -64,10 +74,12 @@ class HangoutStore:
                         mvp_username TEXT,
                         created_at TEXT NOT NULL
                     );
-                    CREATE TABLE IF NOT EXISTS memories (
-                        id INTEGER PRIMARY KEY AUTOINCREMENT,
-                        text TEXT NOT NULL UNIQUE,
-                        created_at TEXT NOT NULL
+                    CREATE TABLE IF NOT EXISTS memory_containers (
+                        user_id TEXT PRIMARY KEY,
+                        notes TEXT NOT NULL
+                    );
+                    CREATE TABLE IF NOT EXISTS memory_migrations (
+                        migration TEXT PRIMARY KEY
                     );
                     CREATE TABLE IF NOT EXISTS game_points (
                         user_id TEXT PRIMARY KEY,
@@ -76,6 +88,7 @@ class HangoutStore:
                     );
                     """
                 )
+                await self._migrate_memory_containers(connection)
             self._initialized = True
 
     @asynccontextmanager
@@ -83,6 +96,99 @@ class HangoutStore:
         await self.initialize()
         async with self.database.connection() as connection:
             yield connection
+
+    async def _migrate_memory_containers(
+        self,
+        connection: DatabaseConnection,
+    ) -> None:
+        migration = "user_memory_containers_v1"
+        cursor = await connection.execute(
+            "SELECT migration FROM memory_migrations WHERE migration = ?",
+            (migration,),
+        )
+        if await cursor.fetchone():
+            return
+
+        if self.database.is_postgres:
+            cursor = await connection.execute(
+                "SELECT to_regclass('memories') AS memories, "
+                "to_regclass('memory_owners') AS owners"
+            )
+            tables = await cursor.fetchone()
+            has_legacy_owners = bool(tables["memories"] and tables["owners"])
+        else:
+            cursor = await connection.execute(
+                "SELECT name FROM sqlite_master WHERE type = 'table' "
+                "AND name IN ('memories', 'memory_owners')"
+            )
+            tables = {row["name"] for row in await cursor.fetchall()}
+            has_legacy_owners = {"memories", "memory_owners"} <= tables
+
+        if has_legacy_owners:
+            cursor = await connection.execute(
+                "SELECT memory_owners.user_id, memories.text "
+                "FROM memory_owners "
+                "JOIN memories ON memories.id = memory_owners.memory_id "
+                "ORDER BY memories.id"
+            )
+            notes_by_user: dict[str, list[str]] = {}
+            for row in await cursor.fetchall():
+                notes_by_user.setdefault(row["user_id"], []).append(row["text"])
+
+            for user_id, old_notes in notes_by_user.items():
+                notes = await self._load_memory_container(
+                    connection,
+                    user_id,
+                    create=True,
+                    lock=True,
+                )
+                if notes is None:
+                    raise RuntimeError("Memory container could not be loaded.")
+                changed = False
+                for note in old_notes:
+                    if note not in notes:
+                        notes.append(note)
+                        changed = True
+                if changed:
+                    await self._save_memory_container(connection, user_id, notes)
+
+        await connection.execute(
+            "INSERT INTO memory_migrations(migration) VALUES(?) "
+            "ON CONFLICT DO NOTHING",
+            (migration,),
+        )
+
+    async def _load_memory_container(
+        self,
+        connection: DatabaseConnection,
+        user_id: str,
+        *,
+        create: bool = False,
+        lock: bool = False,
+    ) -> list[str] | None:
+        if create:
+            await connection.execute(
+                "INSERT INTO memory_containers(user_id, notes) VALUES(?, '[]') "
+                "ON CONFLICT DO NOTHING",
+                (user_id,),
+            )
+        query = "SELECT notes FROM memory_containers WHERE user_id = ?"
+        if lock and self.database.is_postgres:
+            query += " FOR UPDATE"
+        cursor = await connection.execute(query, (user_id,))
+        row = await cursor.fetchone()
+        return None if row is None else json.loads(row["notes"])
+
+    async def _save_memory_container(
+        self,
+        connection: DatabaseConnection,
+        user_id: str,
+        notes: list[str],
+    ) -> None:
+        await connection.execute(
+            "UPDATE memory_containers SET notes = ? WHERE user_id = ?",
+            (json.dumps(notes, ensure_ascii=False), user_id),
+        )
 
     async def get_state(self, key: str, default: str | None = None) -> str | None:
         return self._state.get(key, default)
@@ -351,27 +457,67 @@ class HangoutStore:
     async def roast_enabled(self, user_id: str) -> bool:
         return self._roast_preferences.get(user_id, False)
 
-    async def remember(self, text: str) -> bool:
+    async def remember(self, text: str, user_id: str) -> bool:
         async with self._connection() as connection:
-            cursor = await connection.execute(
-                "INSERT INTO memories(text, created_at) VALUES(?, ?) "
-                "ON CONFLICT DO NOTHING",
-                (text, datetime.now(timezone.utc).isoformat()),
+            notes = await self._load_memory_container(
+                connection,
+                user_id,
+                create=True,
+                lock=True,
             )
-        return cursor.rowcount == 1
+            if notes is None:
+                raise RuntimeError("Memory container could not be loaded.")
+            if text in notes:
+                return False
+            notes.append(text)
+            await self._save_memory_container(connection, user_id, notes)
+        return True
 
-    async def forget(self, text: str) -> bool:
+    async def forget(self, text: str, user_id: str) -> bool:
         async with self._connection() as connection:
-            cursor = await connection.execute(
-                "DELETE FROM memories WHERE lower(text) = lower(?)",
-                (text,),
+            notes = await self._load_memory_container(
+                connection,
+                user_id,
+                create=True,
+                lock=True,
             )
-        return cursor.rowcount == 1
+            if notes is None:
+                raise RuntimeError("Memory container could not be loaded.")
+            remaining = [note for note in notes if note.casefold() != text.casefold()]
+            if len(remaining) == len(notes):
+                return False
+            await self._save_memory_container(connection, user_id, remaining)
+        return True
 
-    async def memories(self) -> list[str]:
+    async def memories(self, user_id: str) -> list[str]:
         async with self._connection() as connection:
-            cursor = await connection.execute(
-                "SELECT text FROM memories ORDER BY id"
+            notes = await self._load_memory_container(connection, user_id)
+        return notes or []
+
+    async def search_memories(self, query: str, user_id: str) -> list[str]:
+        terms = list(
+            dict.fromkeys(
+                term
+                for term in _MEMORY_SEARCH_TOKEN.findall(query.casefold())
+                if (len(term) > 1 or term.isdigit())
+                and term not in _MEMORY_SEARCH_STOP_WORDS
             )
-            rows = await cursor.fetchall()
-        return [row["text"] for row in rows]
+        )[:8]
+        async with self._connection() as connection:
+            notes = await self._load_memory_container(connection, user_id)
+        if not notes:
+            return []
+        if not terms:
+            return list(reversed(notes[-5:]))
+
+        ranked = [
+            (
+                sum(term in note.casefold() for term in terms),
+                index,
+                note,
+            )
+            for index, note in enumerate(notes)
+        ]
+        ranked = [item for item in ranked if item[0] > 0]
+        ranked.sort(key=lambda item: (item[0], item[1]), reverse=True)
+        return [note for _, _, note in ranked[:5]]

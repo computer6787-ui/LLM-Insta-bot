@@ -13,6 +13,16 @@ from .models import GroupMessage
 
 ROLES = {"exp", "jungle", "mid", "gold", "roam"}
 UNSEND_ADMIN_USERNAME = "fabarizz.here_"
+_MEMORY_RECALL_INTENT = re.compile(
+    r"\b(?:do\s+you\s+remember|remember\s+(?:when|what|that|our|the|my)|"
+    r"do\s+you\s+recall|recall\s+(?:when|what|that)|remind\s+me|inside\s+jokes?|"
+    r"what\s+did\s+(?:i|we)\s+(?:tell|say|save|store)|"
+    r"what\s+have\s+(?:i|we)\s+(?:told|saved|stored)|"
+    r"did\s+i\s+(?:tell|say|mention)|"
+    r"what.{0,30}\b(?:our|that|previous|old)\b.{0,30}\bjokes?|"
+    r"mone\s+(?:ache|ase)|মনে\s+(?:আছে|আসে))\b",
+    re.IGNORECASE,
+)
 
 
 @dataclass(frozen=True)
@@ -43,8 +53,8 @@ COMMANDS = (
     CommandSpec("tot", "/tot", "/tot", "This or that", "tot", "🎲 FUN"),
     CommandSpec("story", "/story [start|continue]", "/story continue", "Continue story", "story", "🎲 FUN"),
     CommandSpec("roast", "/roast on|off|me", "/roast on", "Manage light roasts", "roast", "🎲 FUN"),
-    CommandSpec("remember", "/remember [text]", "/remember lord at 2%", "Save/list a joke", "remember", "🧠 INSIDE JOKES"),
-    CommandSpec("forget", "/forget [text]", "/forget lord at 2%", "Delete a joke", "forget", "🧠 INSIDE JOKES"),
+    CommandSpec("remember", "/remember [text]", "/remember lord at 2%", "Save/list a note", "remember", "🧠 SAVED NOTES"),
+    CommandSpec("forget", "/forget [text]", "/forget lord at 2%", "Delete a saved note", "forget", "🧠 SAVED NOTES"),
     CommandSpec("gif", "/gif [mood]", "/gif clutch win", "Find a GIF", "gif", "🎬 MEDIA"),
     CommandSpec("yt", "/yt [search terms | link | 1-4]", "/yt song name", "Search or share a video", "youtube", "🎬 MEDIA"),
     CommandSpec("unsend", "/unsend (reply to a message)", "reply + /unsend", "Unsend a replied-to message (admin only)", "unsend", "🛠️ ADMIN"),
@@ -104,10 +114,16 @@ class CommandHandler:
             return
 
         await self._ensure_disclosure()
+        memories = (
+            await self.store.search_memories(text, message.user_id)
+            if _MEMORY_RECALL_INTENT.search(text)
+            else None
+        )
         answer = await self.app.brain.reply(
             username,
             text,
             self._reply_context(message),
+            memories=memories,
         )
         if answer is not None:
             await self._send_text(answer)
@@ -312,21 +328,21 @@ class CommandHandler:
 
     async def remember(self, message: GroupMessage, username: str, arguments: str) -> str:
         if not arguments:
-            saved = await self.store.memories()
-            return "Inside jokes:\n" + "\n".join(f"- {item}" for item in saved[:10]) if saved else "No inside jokes saved."
+            saved = await self.store.memories(message.user_id)
+            return "Saved notes:\n" + "\n".join(f"- {item}" for item in saved[:10]) if saved else "No saved notes."
         return (
-            "Saved that inside joke."
-            if await self.store.remember(arguments)
-            else "That inside joke is already saved."
+            "Saved that note."
+            if await self.store.remember(arguments, message.user_id)
+            else "That note is already saved."
         )
 
     async def forget(self, message: GroupMessage, username: str, arguments: str) -> str:
         if not arguments:
             return "Tell me the exact phrase: /forget [text]."
         return (
-            "Forgot that inside joke."
-            if await self.store.forget(arguments)
-            else "I couldn't find that exact inside joke."
+            "Forgot that saved note."
+            if await self.store.forget(arguments, message.user_id)
+            else "I couldn't find that exact saved note."
         )
 
     async def gif(self, message: GroupMessage, username: str, arguments: str) -> str:

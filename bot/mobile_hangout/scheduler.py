@@ -112,15 +112,23 @@ FIXED_POSTS = {
 }
 
 
-def next_random_slot(now: datetime, interval_hours: int = 1) -> datetime:
-    local_now = now.astimezone(DHAKA_TZ)
-    candidate = local_now.replace(minute=0, second=0, microsecond=0) + timedelta(hours=interval_hours)
+AUTO_POST_INTERVAL = timedelta(minutes=30)
+AUTO_POST_IGNORED_BACKOFF = timedelta(hours=3)
+
+
+def next_active_post_time(now: datetime, delay: timedelta) -> datetime:
+    candidate = now.astimezone(DHAKA_TZ).replace(second=0, microsecond=0) + delay
     while not (6 <= candidate.hour <= 23 or candidate.hour == 0):
         if 1 <= candidate.hour < 6:
-            candidate = candidate.replace(hour=6)
+            candidate = candidate.replace(hour=6, minute=0, second=0, microsecond=0)
         else:
-            candidate = (candidate + timedelta(days=1)).replace(hour=6)
-    return candidate.replace(minute=random.randint(0, 59))
+            candidate = (candidate + timedelta(days=1)).replace(
+                hour=6,
+                minute=0,
+                second=0,
+                microsecond=0,
+            )
+    return candidate
 
 
 class HangoutScheduler:
@@ -190,7 +198,7 @@ class HangoutScheduler:
             return
         await self.app.store.set_state("auto_waiting_since", "")
         await self.app.store.set_state("auto_ignored_posts", "0")
-        next_time = next_random_slot(datetime.now(DHAKA_TZ), 1)
+        next_time = next_active_post_time(datetime.now(DHAKA_TZ), AUTO_POST_INTERVAL)
         await self.app.store.set_state(
             "auto_next_at",
             next_time.astimezone(timezone.utc).isoformat(),
@@ -245,7 +253,7 @@ class HangoutScheduler:
     async def _send_auto_post_if_due(self, now: datetime) -> None:
         local_now = now.astimezone(DHAKA_TZ)
         if not (6 <= local_now.hour <= 23 or local_now.hour == 0):
-            next_time = next_random_slot(local_now, 1)
+            next_time = next_active_post_time(local_now, AUTO_POST_INTERVAL)
             await self.app.store.set_state(
                 "auto_next_at",
                 next_time.astimezone(timezone.utc).isoformat(),
@@ -260,7 +268,7 @@ class HangoutScheduler:
             logging.error("Ignoring invalid auto_next_at value in persistent state.")
             next_time = None
         if next_time is None:
-            next_time = next_random_slot(now, 1)
+            next_time = next_active_post_time(now, AUTO_POST_INTERVAL)
             await self.app.store.set_state(
                 "auto_next_at",
                 next_time.astimezone(timezone.utc).isoformat(),
@@ -275,8 +283,8 @@ class HangoutScheduler:
             ignored += 1
             await self.app.store.set_state("auto_ignored_posts", str(ignored))
             await self.app.store.set_state("auto_waiting_since", "")
-        interval = 3 if ignored >= 2 else 1
-        next_time = next_random_slot(now, interval)
+        delay = AUTO_POST_IGNORED_BACKOFF if ignored >= 2 else AUTO_POST_INTERVAL
+        next_time = next_active_post_time(now, delay)
         await self.app.store.set_state(
             "auto_next_at",
             next_time.astimezone(timezone.utc).isoformat(),
