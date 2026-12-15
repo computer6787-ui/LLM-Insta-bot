@@ -23,8 +23,9 @@ python -m venv venv
 ```
 
 YouTube clips with separate video and audio streams require FFmpeg to merge.
-Install FFmpeg and add it to `PATH` when running on Windows; the Docker image
-already includes it.
+Install FFmpeg and Deno and add them to `PATH` when running on Windows. For
+Deno, run `winget install DenoLand.Deno`; the Docker image includes both. The
+yt-dlp Python dependency includes its YouTube challenge scripts.
 
 Create or edit `.env` and configure:
 
@@ -53,11 +54,13 @@ be disabled with `AUTO_POSTS_ENABLED=false`. YouTube clips default to at most
 5 minutes, 480p, and 20 MiB; change the limits with
 `YOUTUBE_MAX_DURATION_SECONDS` and `YOUTUBE_MAX_FILE_BYTES`. If YouTube requires
 sign-in verification for a download, the bot sends the original watch link
-instead; it does not bypass that check. Use `/gif [mood]` for short KLIPY
-animations. Group member welcome and farewell announcements are checked on the
-member-refresh cycle and include a fixed, non-AI message plus a KLIPY animation;
-set `KLIPY_API_KEY` to enable those animations. The first roster read after
-startup establishes a baseline without announcing existing members.
+instead; a server IP can still be blocked even with Deno and IPv4 enabled, and
+the bot does not use account cookies to bypass that check. Use `/gif [mood]`
+for short KLIPY animations. Group member welcome and farewell announcements
+are checked on the member-refresh cycle and include a fixed, non-AI message
+plus a KLIPY animation; set `KLIPY_API_KEY` to enable those animations. The
+first roster read after startup establishes a baseline without announcing
+existing members.
 
 ## Render hosting
 

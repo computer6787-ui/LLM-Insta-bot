@@ -12,6 +12,7 @@ annotated-types==0.7.0
 anyio==4.13.0
 attrs==26.1.0
 av==17.0.1
+brotli==1.2.1
 certifi==2026.11.20
 cffi==2.1.1
 charset-normalizer==3.4.7
@@ -42,6 +43,7 @@ lxml==6.1.0
 markdown-it-py==4.2.0
 MarkupSafe==3.0.3
 mdurl==0.1.2
+mutagen==1.48.1
 multidict==6.7.1
 numpy==2.4.4
 onnxruntime==1.25.1
@@ -78,8 +80,10 @@ typing-inspection==0.4.2
 typing_extensions==4.15.0
 tzdata==2026.6
 urllib3==2.7.0
+websockets==17.4
 xlsxwriter==3.2.9
 yarl==1.23.0
 yt-dlp==2026.12.12
+yt-dlp-ejs==0.9.0
 zipp==3.23.1
 zstandard==0.25.0

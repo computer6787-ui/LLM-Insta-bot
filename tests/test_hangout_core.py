@@ -2264,6 +2264,7 @@ class HangoutCoreTests(unittest.TestCase):
                 )
 
         self.assertIn("[height<=480]", CaptureYoutubeDL.options["format"])
+        self.assertTrue(CaptureYoutubeDL.options["force_ipv4"])
         self.assertIn(
             "bestvideo[ext=mp4][vcodec^=avc1][height<=480]+bestaudio[ext=m4a]",
             CaptureYoutubeDL.options["format"],

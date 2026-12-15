@@ -26,6 +26,7 @@ class YouTubeDownloadOptions(TypedDict, total=False):
     quiet: bool
     no_warnings: bool
     noplaylist: bool
+    force_ipv4: bool
     socket_timeout: int
     retries: int
     fragment_retries: int
@@ -239,6 +240,7 @@ class YouTubeService:
             "quiet": True,
             "no_warnings": True,
             "noplaylist": True,
+            "force_ipv4": True,
             "socket_timeout": 15,
             "retries": 0,
             "fragment_retries": 0,
