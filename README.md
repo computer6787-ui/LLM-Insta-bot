@@ -56,11 +56,12 @@ be disabled with `AUTO_POSTS_ENABLED=false`. YouTube clips default to at most
 sign-in verification for a download, the bot sends the original watch link
 instead; a server IP can still be blocked even with Deno and IPv4 enabled, and
 the bot does not use account cookies to bypass that check. Use `/gif [mood]`
-for short KLIPY animations. Group member welcome and farewell announcements
-are checked on the member-refresh cycle and include a fixed, non-AI message
-plus a KLIPY animation; set `KLIPY_API_KEY` to enable those animations. The
-first roster read after startup establishes a baseline without announcing
-existing members.
+for short KLIPY animations. Use `/yt [search terms]` to find up to four videos,
+then `/yt 1` through `/yt 4` to choose one; direct YouTube links still work.
+Group member welcome and farewell announcements are checked on the
+member-refresh cycle and include a fixed, non-AI message plus a KLIPY
+animation; set `KLIPY_API_KEY` to enable those animations. The first roster
+read after startup establishes a baseline without announcing existing members.
 
 ## Render hosting
 

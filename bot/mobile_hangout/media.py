@@ -26,6 +26,7 @@ class YouTubeDownloadOptions(TypedDict, total=False):
     quiet: bool
     no_warnings: bool
     noplaylist: bool
+    extract_flat: bool
     force_ipv4: bool
     socket_timeout: int
     retries: int
@@ -177,6 +178,15 @@ class YouTubeService:
         self.max_duration = settings.youtube_max_duration_seconds
         self.max_bytes = settings.youtube_max_file_bytes
 
+    async def search(self, query: str) -> list[dict[str, str]]:
+        try:
+            return await asyncio.to_thread(self._search, query)
+        except DownloadError as error:
+            logging.info("yt-dlp YouTube search failed: %s", error.msg)
+            raise MediaError(
+                "YouTube search failed. Try another query or paste a YouTube link."
+            ) from error
+
     async def send_or_link(self, url: str, app, thread_id: int | None = None) -> None:
         if not self._is_allowed_url(url):
             await self._send_text(app, "Use a public HTTPS YouTube link.", thread_id)
@@ -219,6 +229,34 @@ class YouTubeService:
                 await app.send_video(path)
             else:
                 await app.send_video(path, thread_id=thread_id)
+
+    def _search(self, query: str) -> list[dict[str, str]]:
+        options: YouTubeDownloadOptions = {
+            "quiet": True,
+            "no_warnings": True,
+            "extract_flat": True,
+            "force_ipv4": True,
+            "socket_timeout": 15,
+            "retries": 0,
+        }
+        with YoutubeDL(options) as downloader:  # type: ignore[reportArgumentType]
+            metadata = downloader.extract_info(f"ytsearch4:{query}", download=False)
+        if not isinstance(metadata, dict) or not isinstance(metadata.get("entries"), list):
+            return []
+
+        results = []
+        for entry in metadata["entries"]:
+            if len(results) == 4:
+                break
+            if not isinstance(entry, dict):
+                continue
+            url = entry.get("webpage_url") or entry.get("url")
+            if not isinstance(url, str) or not self._is_allowed_url(url):
+                continue
+            title = entry.get("title")
+            title = " ".join(title.split()) if isinstance(title, str) else "Untitled video"
+            results.append({"title": title[:120], "url": url})
+        return results
 
     @staticmethod
     def _requires_signin_verification(error_message: str) -> bool:

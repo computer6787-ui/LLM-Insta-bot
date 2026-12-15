@@ -2178,6 +2178,66 @@ class HangoutCoreTests(unittest.TestCase):
 
         asyncio.run(run())
 
+    def test_youtube_command_queues_search_and_selection_downloads_result(self):
+        async def run():
+            with TemporaryDirectory() as temp_dir:
+                store = HangoutStore(Path(temp_dir) / "hangout.sqlite3")
+                app = SimpleNamespace(
+                    store=store,
+                    settings=SimpleNamespace(heroes_file=HEROES_FILE),
+                    instagram=SimpleNamespace(username="squad_bot"),
+                    queue_youtube=Mock(),
+                    queue_youtube_search=Mock(),
+                    send_text=AsyncMock(),
+                )
+                handler = CommandHandler(app)
+                search = GroupMessage(
+                    "yt-search",
+                    "member-1",
+                    "/yt chill study music",
+                    "2026-12-14T05:01:00+00:00",
+                    False,
+                    False,
+                )
+
+                await handler.handle(search, "Rafi")
+
+                app.queue_youtube_search.assert_called_once_with(
+                    "chill study music",
+                    "member-1",
+                    thread_id=None,
+                )
+                self.assertIn("Searching YouTube", app.send_text.await_args.args[0])
+
+                await store.set_json_state(
+                    "youtube_search_results:member-1",
+                    [
+                        {"title": "First", "url": "https://youtu.be/first"},
+                        {"title": "Second", "url": "https://youtu.be/second"},
+                    ],
+                )
+                choice = GroupMessage(
+                    "yt-choice",
+                    "member-1",
+                    "/yt 2",
+                    "2026-12-14T05:02:00+00:00",
+                    False,
+                    False,
+                )
+
+                await handler.handle(choice, "Rafi")
+
+                app.queue_youtube.assert_called_once_with(
+                    "https://youtu.be/second",
+                    thread_id=None,
+                )
+                self.assertEqual(
+                    await store.get_json_state("youtube_search_results:member-1", []),
+                    [],
+                )
+
+        asyncio.run(run())
+
     def test_youtube_download_runs_in_a_worker_thread(self):
         async def run():
             with TemporaryDirectory() as temp_dir:
@@ -2270,6 +2330,93 @@ class HangoutCoreTests(unittest.TestCase):
             CaptureYoutubeDL.options["format"],
         )
         self.assertNotIn("[height<=720]", CaptureYoutubeDL.options["format"])
+
+    def test_youtube_search_returns_only_public_video_results(self):
+        class CaptureYoutubeDL:
+            requested_url = None
+            requested_download = None
+
+            def __init__(self, options):
+                CaptureYoutubeDL.options = options
+                self.options = options
+
+            def __enter__(self):
+                return self
+
+            def __exit__(self, exc_type, exc_value, traceback):
+                return False
+
+            def extract_info(self, url, download):
+                CaptureYoutubeDL.requested_url = url
+                CaptureYoutubeDL.requested_download = download
+                return {
+                    "entries": [
+                        {"title": "Skip external", "url": "https://example.com/"},
+                        *[
+                            {
+                                "title": f" Song {index} \n official video ",
+                                "url": f"https://www.youtube.com/watch?v=song{index}",
+                            }
+                            for index in range(5)
+                        ],
+                    ]
+                }
+
+        async def run():
+            with TemporaryDirectory() as temp_dir:
+                service = YouTubeService(
+                    self.make_settings(Path(temp_dir) / "session.json")
+                )
+                with patch("bot.mobile_hangout.media.YoutubeDL", CaptureYoutubeDL):
+                    return await service.search("study songs")
+
+        results = asyncio.run(run())
+
+        self.assertEqual(CaptureYoutubeDL.requested_url, "ytsearch4:study songs")
+        self.assertFalse(CaptureYoutubeDL.requested_download)
+        self.assertTrue(CaptureYoutubeDL.options["extract_flat"])
+        self.assertEqual(len(results), 4)
+        self.assertEqual(results[0]["title"], "Song 0 official video")
+        self.assertTrue(
+            all(
+                YouTubeService._is_allowed_url(result["url"])
+                for result in results
+            )
+        )
+
+    def test_youtube_search_worker_sends_and_saves_choices(self):
+        async def run():
+            with TemporaryDirectory() as temp_dir:
+                app = self.make_app(temp_dir)
+                results = [
+                    {"title": "First song", "url": "https://youtu.be/first"},
+                    {"title": "Second song", "url": "https://youtu.be/second"},
+                ]
+                app.youtube.search = AsyncMock(return_value=results)
+                app.send_text = AsyncMock()
+                app.queue_youtube_search("song", "member-1")
+
+                worker = asyncio.create_task(app._youtube_send_worker())
+                try:
+                    await app._youtube_queue.join()
+                finally:
+                    worker.cancel()
+                    with self.assertRaises(asyncio.CancelledError):
+                        await worker
+
+                self.assertEqual(
+                    await app.store.get_json_state(
+                        "youtube_search_results:member-1",
+                        [],
+                    ),
+                    results,
+                )
+                sent_text = app.send_text.await_args.args[0]
+                self.assertIn("1. First song", sent_text)
+                self.assertIn("2. Second song", sent_text)
+                self.assertIn("/yt 1-4", sent_text)
+
+        asyncio.run(run())
 
 
 if __name__ == "__main__":

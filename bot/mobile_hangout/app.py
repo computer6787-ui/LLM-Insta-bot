@@ -3,6 +3,7 @@ import json
 import logging
 import random
 from collections import OrderedDict
+from dataclasses import dataclass
 from datetime import datetime, timezone
 from pathlib import Path
 
@@ -24,6 +25,19 @@ from .media import GifResult, KlipyService, MediaError, YouTubeService
 from .models import GroupMessage, Member
 from .scheduler import HangoutScheduler
 from .storage import HangoutStore
+
+
+@dataclass(frozen=True)
+class _YouTubeDownloadJob:
+    url: str
+    thread_id: int | None
+
+
+@dataclass(frozen=True)
+class _YouTubeSearchJob:
+    query: str
+    user_id: str
+    thread_id: int | None
 
 
 class _SeenMessageIds:
@@ -95,7 +109,9 @@ class HangoutApp:
         self.brain = AIBrain(ai_settings)
         self._klipy: KlipyService | None = None
         self.youtube = YouTubeService(settings)
-        self._youtube_queue: asyncio.Queue[tuple[str, int | None]] = asyncio.Queue()
+        self._youtube_queue: asyncio.Queue[
+            _YouTubeDownloadJob | _YouTubeSearchJob
+        ] = asyncio.Queue()
         self.scheduler = HangoutScheduler(self)
         self.commands = CommandHandler(self)
 
@@ -253,15 +269,50 @@ class HangoutApp:
             )
 
     def queue_youtube(self, url: str, thread_id: int | None = None) -> None:
-        self._youtube_queue.put_nowait((url, thread_id))
+        self._youtube_queue.put_nowait(_YouTubeDownloadJob(url, thread_id))
+
+    def queue_youtube_search(
+        self,
+        query: str,
+        user_id: str,
+        thread_id: int | None = None,
+    ) -> None:
+        self._youtube_queue.put_nowait(_YouTubeSearchJob(query, user_id, thread_id))
 
     async def _youtube_send_worker(self) -> None:
         while True:
-            url, thread_id = await self._youtube_queue.get()
+            job = await self._youtube_queue.get()
             try:
-                await self.youtube.send_or_link(url, self, thread_id=thread_id)
+                if isinstance(job, _YouTubeSearchJob):
+                    results = await self.youtube.search(job.query)
+                    if not results:
+                        await self.send_text(
+                            "No matching YouTube videos found. Try different search terms or paste a YouTube link.",
+                            thread_id=job.thread_id,
+                        )
+                    else:
+                        store = (
+                            self.store
+                            if job.thread_id is None
+                            else self.store_for_thread(job.thread_id)
+                        )
+                        await store.set_json_state(
+                            f"youtube_search_results:{job.user_id}",
+                            results,
+                        )
+                        lines = [f'YouTube results for "{job.query}":']
+                        for index, result in enumerate(results, start=1):
+                            lines.append(f'{index}. {result["title"]}\n{result["url"]}')
+                        lines.append("Choose one with /yt 1-4.")
+                        await self.send_text("\n".join(lines), thread_id=job.thread_id)
+                else:
+                    await self.youtube.send_or_link(
+                        job.url,
+                        self,
+                        thread_id=job.thread_id,
+                    )
             except MediaError as error:
-                await self.send_text(str(error), thread_id=thread_id)
+                await self.send_text(str(error), thread_id=job.thread_id)
             except InstagramSendOutcomeUnknown:
                 logging.error(
                     "Instagram video send outcome is unknown; the clip will not be retried."

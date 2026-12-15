@@ -46,7 +46,7 @@ COMMANDS = (
     CommandSpec("remember", "/remember [text]", "/remember lord at 2%", "Save/list a joke", "remember", "🧠 INSIDE JOKES"),
     CommandSpec("forget", "/forget [text]", "/forget lord at 2%", "Delete a joke", "forget", "🧠 INSIDE JOKES"),
     CommandSpec("gif", "/gif [mood]", "/gif clutch win", "Find a GIF", "gif", "🎬 MEDIA"),
-    CommandSpec("yt", "/yt [link]", "/yt (yt link)...", "Share a clip", "youtube", "🎬 MEDIA"),
+    CommandSpec("yt", "/yt [search terms | link | 1-4]", "/yt song name", "Search or share a video", "youtube", "🎬 MEDIA"),
     CommandSpec("unsend", "/unsend (reply to a message)", "reply + /unsend", "Unsend a replied-to message (admin only)", "unsend", "🛠️ ADMIN"),
 )
 
@@ -337,11 +337,44 @@ class CommandHandler:
 
     async def youtube(self, message: GroupMessage, username: str, arguments: str) -> str:
         if not arguments:
-            return "Usage: /yt [public HTTPS YouTube link]"
-        if not YouTubeService._is_allowed_url(arguments):
-            return "Use a public HTTPS YouTube link."
-        self.app.queue_youtube(arguments, thread_id=self.thread_id)
-        return "Got the link—checking it now. I'll send the clip or a watch link here shortly."
+            return "Usage: /yt [search terms or YouTube link], then /yt 1-4 to choose."
+        if arguments.isdecimal():
+            choice = int(arguments)
+            if not 1 <= choice <= 4:
+                return "Choose a search result with /yt 1, /yt 2, /yt 3, or /yt 4."
+            key = f"youtube_search_results:{message.user_id}"
+            results = await self.store.get_json_state(key, [])
+            if not isinstance(results, list) or not results:
+                return "Search for a video first with /yt [search terms]."
+            if choice > len(results):
+                return f"Choose one of the {len(results)} listed results."
+            result = results[choice - 1]
+            if (
+                not isinstance(result, dict)
+                or not isinstance(result.get("url"), str)
+                or not YouTubeService._is_allowed_url(result["url"])
+            ):
+                await self.store.set_json_state(key, [])
+                return "Those search results are no longer available. Search again with /yt [terms]."
+            self.app.queue_youtube(result["url"], thread_id=self.thread_id)
+            await self.store.set_json_state(key, [])
+            return "Got it—I'll send the clip or its watch link here shortly."
+        if arguments.casefold().startswith(("http://", "https://")):
+            if not YouTubeService._is_allowed_url(arguments):
+                return "Use a public HTTPS YouTube link or plain search terms."
+            self.app.queue_youtube(arguments, thread_id=self.thread_id)
+            return "Got the link—checking it now. I'll send the clip or a watch link here shortly."
+        query = " ".join(arguments.split())
+        await self.store.set_json_state(
+            f"youtube_search_results:{message.user_id}",
+            [],
+        )
+        self.app.queue_youtube_search(
+            query,
+            message.user_id,
+            thread_id=self.thread_id,
+        )
+        return f'Searching YouTube for "{query}". I’ll send up to 4 options shortly.'
 
     async def unsend(self, message: GroupMessage, username: str, arguments: str) -> str:
         if username.casefold().lstrip("@") != UNSEND_ADMIN_USERNAME:
