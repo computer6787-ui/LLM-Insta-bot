@@ -1,6 +1,6 @@
 # Mobile Legends Instagram Hangout Bot
 
-A Python bot for a selected Instagram squad group. It uses `aiograpi` for
+A Python bot for up to two selected Instagram squad groups. It uses `aiograpi` for
 Instagram, LiteLLM for an OpenAI-compatible chat
 endpoint, and an editable personality in `prompts/ml_personality.txt`. The AI
 replies in English to English messages and uses Bangla/Banglish when addressed
@@ -38,14 +38,19 @@ Create or edit `.env` and configure:
 | `OPENAI_API_KEY` | Yes | API key for that endpoint. |
 | `OPENAI_MODEL` | Yes | Model name accepted by the endpoint. |
 | `KLIPY_API_KEY` | For GIFs/automatic memes | KLIPY API key. |
+| `INSTAGRAM_GROUP_ID` | Optional | Numeric ID for the primary group. |
+| `INSTAGRAM_GROUP_ID_2` | Optional | Numeric ID for one additional group. |
 
 After adding the bot's Instagram account to a group, the first startup
 automatically selects the first visible group for scheduled posts and saves its
 ID locally in `data/instagram_group_id.txt`. Set `INSTAGRAM_GROUP_ID` to select
-a different group. Set `INSTAGRAM_DM_USERNAME` to choose the one private
-conversation to monitor (defaults to `fabarizz.here_`). Its thread ID is saved
-locally in `data/instagram_dm_thread_id.txt`. Only new realtime messages from
-the selected group and DM are handled; other groups and DMs are ignored. The
+a different primary group and optionally set `INSTAGRAM_GROUP_ID_2` to add one
+more group by its numeric thread ID. Scheduled posts, member refreshes,
+commands, and replies work in both selected groups. Set
+`INSTAGRAM_DM_USERNAME` to choose the one private conversation to monitor
+(defaults to `fabarizz.here_`). Its thread ID is saved locally in
+`data/instagram_dm_thread_id.txt`. Only new realtime messages from the selected
+groups and DM are handled; other groups and DMs are ignored. The
 bot fetches only the message named by each realtime event and uses only its
 quoted reply as conversational context. Inbox polling is disabled; if realtime
 connectivity fails, the bot stops instead of silently waiting or polling.
@@ -99,16 +104,22 @@ the `.env` file itself.
 | `OPENAI_API_KEY` | API key for that endpoint. |
 | `OPENAI_MODEL` | Model name accepted by that endpoint. |
 | `KLIPY_API_KEY` | Optional; enables GIFs and automatic memes. |
+| `INSTAGRAM_GROUP_ID` | Optional; numeric ID of the primary group. |
+| `INSTAGRAM_GROUP_ID_2` | Optional; numeric ID of a second group. |
 | `CONTROL_ADMIN_USERNAME` | Username for the private dashboard. |
 | `CONTROL_ADMIN_PASSWORD` | Unique password, at least 12 characters. |
 | `SUPABASE_DB_URL` | Supabase Postgres Transaction Pooler URI; keep it secret. |
 
 After deployment, open the service's `https://…onrender.com` URL and sign in.
 On the first start, the bot automatically chooses the first visible group and
-logs the available group IDs. To target a different group for scheduled posts,
-set `INSTAGRAM_GROUP_ID` to the actual ID (not the list position) in Render and
-redeploy. An invalid configured ID falls back to the first visible group. The
-bot monitors only the DM named by `INSTAGRAM_DM_USERNAME` (default
+logs the available group IDs. To choose another primary group, set
+`INSTAGRAM_GROUP_ID` to its actual ID (not the list position) in Render. Set
+`INSTAGRAM_GROUP_ID_2` to the actual ID of a second group; if it is missing,
+invalid, or not a group, startup stops rather than silently monitoring another
+conversation. The primary group's invalid ID still falls back to the first
+visible group. Scheduled posts are sent to both configured groups, with
+independent activity timers. The bot monitors only the DM named by
+`INSTAGRAM_DM_USERNAME` (default
 `fabarizz.here_`) and ignores all other conversations.
 
 The free Render service sleeps after 15 minutes without inbound traffic and
@@ -264,7 +275,7 @@ Unknown commands return a short `/help` hint.
 
 The Docker image uses Python 3.12 and the pinned dependency constraints. The
 bot automatically selects the first visible group unless `INSTAGRAM_GROUP_ID`
-is configured:
+is configured. Set optional `INSTAGRAM_GROUP_ID_2` to include a second group:
 
 ```powershell
 docker compose up --build bot
@@ -285,11 +296,11 @@ settings persist under `data/`; logs are mounted under `logs/`.
 
 1. Run the terminal AI check and ask a question; verify it uses the configured
    endpoint and Banglish personality.
-2. Start the bot and confirm the selected-group announcement. Send `/help` and
-   an unknown command in the selected group.
-3. Send a DM to the bot and a message in another group; confirm it handles the
-   DM and ignores the other group.
-4. In the selected group, test a mention and a reply to the bot; send an
+2. Start the bot and confirm the selected-group announcements. Send `/help` and
+   an unknown command in both configured groups.
+3. Send a DM to the bot and a message in an unselected group; confirm it handles
+   the DM and ignores the other group.
+4. In both selected groups, test a mention and a reply to the bot; send an
    ordinary message without either and confirm it is ignored.
 5. Try `/squad 21:00`, `/join roam`, `/win`, `/lose`, and `/stats`.
 6. Try `/hero`, `/ttt`, `/ttt @name` and `/accept`, then `/hangman` with

@@ -22,6 +22,7 @@ class HangoutSettings:
     youtube_max_duration_seconds: int
     youtube_max_file_bytes: int
     instagram_group_id: str = ""
+    instagram_group_id_2: str = ""
     database_url: str = ""
     instagram_dm_username: str = "fabarizz.here_"
 
@@ -79,6 +80,7 @@ class HangoutSettings:
             youtube_max_duration_seconds=youtube_max_duration_seconds,
             youtube_max_file_bytes=youtube_max_file_bytes,
             instagram_group_id=os.getenv("INSTAGRAM_GROUP_ID", "").strip(),
+            instagram_group_id_2=os.getenv("INSTAGRAM_GROUP_ID_2", "").strip(),
             database_url=database_url,
             instagram_dm_username=os.getenv(
                 "INSTAGRAM_DM_USERNAME",

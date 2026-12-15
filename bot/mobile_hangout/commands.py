@@ -19,6 +19,8 @@ _MEMORY_RECALL_INTENT = re.compile(
     r"what\s+did\s+(?:i|we)\s+(?:tell|say|save|store)|"
     r"what\s+have\s+(?:i|we)\s+(?:told|saved|stored)|"
     r"did\s+i\s+(?:tell|say|mention)|"
+    r"what(?:['’]s|s| is)\s+@?[\w.-]+(?:['’]s)?\s+(?:main|favorite|favourite)\s+hero|"
+    r"who\s+(?:plays?|mains?|uses?)\b|"
     r"what.{0,30}\b(?:our|that|previous|old)\b.{0,30}\bjokes?|"
     r"mone\s+(?:ache|ase)|মনে\s+(?:আছে|আসে))\b",
     re.IGNORECASE,
