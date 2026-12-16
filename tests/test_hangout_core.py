@@ -157,7 +157,7 @@ class HangoutCoreTests(unittest.TestCase):
                 self.assertIsNone(_final_reply(content))
 
     @staticmethod
-    def make_settings(session_file, session_id=""):
+    def make_settings(session_file, session_id="", youtube_cookie_file=None):
         return HangoutSettings(
             session_id=session_id,
             session_file=session_file,
@@ -169,6 +169,7 @@ class HangoutCoreTests(unittest.TestCase):
             klipy_api_key="",
             youtube_max_duration_seconds=300,
             youtube_max_file_bytes=20 * 1024 * 1024,
+            youtube_cookie_file=youtube_cookie_file,
         )
 
     @classmethod
@@ -1596,7 +1597,16 @@ class HangoutCoreTests(unittest.TestCase):
         self.assertFalse(hasattr(settings, "instagram_group_id"))
         self.assertFalse(hasattr(settings, "ambient_reply_chance"))
         self.assertEqual(settings.youtube_max_duration_seconds, 300)
+        self.assertIsNone(settings.youtube_cookie_file)
         self.assertEqual(settings.instagram_dm_username, "fabarizz.here_")
+
+        with patch("bot.mobile_hangout.config.load_dotenv"), patch.dict(
+            os.environ,
+            {"YOUTUBE_COOKIE_FILE": "youtube_cookies.txt"},
+            clear=True,
+        ):
+            settings = HangoutSettings.from_env()
+        self.assertEqual(settings.youtube_cookie_file, HEROES_FILE.parent / "youtube_cookies.txt")
 
     def test_only_mentions_and_replies_get_conversational_responses(self):
         async def run():
@@ -2745,7 +2755,13 @@ class HangoutCoreTests(unittest.TestCase):
                 return {"duration": 301}
 
         with TemporaryDirectory() as temp_dir:
-            service = YouTubeService(self.make_settings(Path(temp_dir) / "session.json"))
+            cookie_file = Path(temp_dir) / "youtube_cookies.txt"
+            service = YouTubeService(
+                self.make_settings(
+                    Path(temp_dir) / "session.json",
+                    youtube_cookie_file=cookie_file,
+                )
+            )
             with patch("bot.mobile_hangout.media.YoutubeDL", CaptureYoutubeDL):
                 self.assertIsNone(
                     service._download_if_small(
@@ -2756,6 +2772,7 @@ class HangoutCoreTests(unittest.TestCase):
 
         self.assertIn("[height<=480]", CaptureYoutubeDL.options["format"])
         self.assertTrue(CaptureYoutubeDL.options["force_ipv4"])
+        self.assertEqual(CaptureYoutubeDL.options["cookiefile"], str(cookie_file))
         self.assertIn(
             "bestvideo[ext=mp4][vcodec^=avc1][height<=480]+bestaudio[ext=m4a]",
             CaptureYoutubeDL.options["format"],
@@ -2795,17 +2812,23 @@ class HangoutCoreTests(unittest.TestCase):
 
         async def run():
             with TemporaryDirectory() as temp_dir:
+                cookie_file = Path(temp_dir) / "youtube_cookies.txt"
                 service = YouTubeService(
-                    self.make_settings(Path(temp_dir) / "session.json")
+                    self.make_settings(
+                        Path(temp_dir) / "session.json",
+                        youtube_cookie_file=cookie_file,
+                    )
                 )
                 with patch("bot.mobile_hangout.media.YoutubeDL", CaptureYoutubeDL):
-                    return await service.search("study songs")
+                    results = await service.search("study songs")
+                    return results, cookie_file
 
-        results = asyncio.run(run())
+        results, cookie_file = asyncio.run(run())
 
         self.assertEqual(CaptureYoutubeDL.requested_url, "ytsearch4:study songs")
         self.assertFalse(CaptureYoutubeDL.requested_download)
         self.assertTrue(CaptureYoutubeDL.options["extract_flat"])
+        self.assertEqual(CaptureYoutubeDL.options["cookiefile"], str(cookie_file))
         self.assertEqual(len(results), 4)
         self.assertEqual(results[0]["title"], "Song 0 official video")
         self.assertTrue(

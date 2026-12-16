@@ -21,6 +21,7 @@ class HangoutSettings:
     klipy_api_key: str
     youtube_max_duration_seconds: int
     youtube_max_file_bytes: int
+    youtube_cookie_file: Path | None = None
     database_url: str = ""
     instagram_dm_username: str = "fabarizz.here_"
 
@@ -31,6 +32,10 @@ class HangoutSettings:
         member_refresh_seconds = int(os.getenv("MEMBER_REFRESH_SECONDS", "10800"))
         youtube_max_duration_seconds = int(os.getenv("YOUTUBE_MAX_DURATION_SECONDS", "300"))
         youtube_max_file_bytes = int(os.getenv("YOUTUBE_MAX_FILE_BYTES", str(20 * 1024 * 1024)))
+        youtube_cookie_file_value = os.getenv("YOUTUBE_COOKIE_FILE", "").strip()
+        youtube_cookie_file = Path(youtube_cookie_file_value) if youtube_cookie_file_value else None
+        if youtube_cookie_file is not None and not youtube_cookie_file.is_absolute():
+            youtube_cookie_file = ROOT / youtube_cookie_file
         if poll_seconds < 15:
             raise ValueError("INSTAGRAM_POLL_SECONDS must be at least 15 to keep polling modest.")
         if member_refresh_seconds < poll_seconds:
@@ -77,6 +82,7 @@ class HangoutSettings:
             klipy_api_key=os.getenv("KLIPY_API_KEY", "").strip(),
             youtube_max_duration_seconds=youtube_max_duration_seconds,
             youtube_max_file_bytes=youtube_max_file_bytes,
+            youtube_cookie_file=youtube_cookie_file,
             database_url=database_url,
             instagram_dm_username=os.getenv(
                 "INSTAGRAM_DM_USERNAME",

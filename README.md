@@ -38,6 +38,14 @@ Create or edit `.env` and configure:
 | `OPENAI_API_KEY` | Yes | API key for that endpoint. |
 | `OPENAI_MODEL` | Yes | Model name accepted by the endpoint. |
 | `KLIPY_API_KEY` | For GIFs/automatic memes | KLIPY API key. |
+| `YOUTUBE_COOKIE_FILE` | Optional | Path to a private yt-dlp Netscape-format cookie file. |
+
+To let yt-dlp make authenticated YouTube requests, export cookies for an account
+you control in Netscape format, save them in `youtube_cookies.txt` in the project
+root, and set `YOUTUBE_COOKIE_FILE=youtube_cookies.txt` in `.env`. Treat this
+file like a password: it is excluded from Git and Docker build context; do not
+share it or commit it. Cookies can expire, and YouTube may still reject requests
+from the server.
 
 After adding the bot's Instagram account to a group, the first startup
 selects the previously saved primary group if it is still visible; otherwise
@@ -56,9 +64,9 @@ the scheduler cadence, not inbox polling.
 be disabled with `AUTO_POSTS_ENABLED=false`. YouTube clips default to at most
 5 minutes, 480p, and 20 MiB; change the limits with
 `YOUTUBE_MAX_DURATION_SECONDS` and `YOUTUBE_MAX_FILE_BYTES`. If YouTube requires
-sign-in verification for a download, the bot sends the original watch link
-instead; a server IP can still be blocked even with Deno and IPv4 enabled, and
-the bot does not use account cookies to bypass that check. Use `/gif [mood]`
+sign-in verification for a download, the bot sends the original watch link if
+the request still fails; a server IP can still be blocked even with Deno, IPv4,
+and account cookies enabled. Use `/gif [mood]`
 for short KLIPY animations. Use `/yt [search terms]` to find up to four videos,
 then `/yt 1` through `/yt 4` to choose one; direct YouTube links still work.
 Group member welcome and farewell announcements are checked on the

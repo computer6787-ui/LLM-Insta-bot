@@ -137,6 +137,7 @@ celerybeat.pid
 # Environments
 .env
 .envrc
+youtube_cookies.txt
 .venv
 env/
 venv/

@@ -35,6 +35,7 @@ class YouTubeDownloadOptions(TypedDict, total=False):
     format: str
     merge_output_format: str
     outtmpl: str
+    cookiefile: str
 
 
 class MediaError(RuntimeError):
@@ -177,6 +178,7 @@ class YouTubeService:
     def __init__(self, settings: HangoutSettings):
         self.max_duration = settings.youtube_max_duration_seconds
         self.max_bytes = settings.youtube_max_file_bytes
+        self.cookie_file = settings.youtube_cookie_file
 
     async def search(self, query: str) -> list[dict[str, str]]:
         try:
@@ -239,6 +241,8 @@ class YouTubeService:
             "socket_timeout": 15,
             "retries": 0,
         }
+        if self.cookie_file is not None:
+            options["cookiefile"] = str(self.cookie_file)
         with YoutubeDL(options) as downloader:  # type: ignore[reportArgumentType]
             metadata = downloader.extract_info(f"ytsearch4:{query}", download=False)
         if not isinstance(metadata, dict) or not isinstance(metadata.get("entries"), list):
@@ -288,6 +292,8 @@ class YouTubeService:
             "merge_output_format": "mp4",
             "outtmpl": str(directory / "%(id)s.%(ext)s"),
         }
+        if self.cookie_file is not None:
+            options["cookiefile"] = str(self.cookie_file)
         with YoutubeDL(options) as downloader:  # type: ignore[reportArgumentType]
             metadata = downloader.extract_info(url, download=False)
             if not isinstance(metadata, dict):

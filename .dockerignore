@@ -5,6 +5,7 @@
 .vscode
 .env
 .env.*
+youtube_cookies.txt
 venv
 venv.*
 .venv
