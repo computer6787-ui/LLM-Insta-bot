@@ -75,25 +75,6 @@ class HangoutApp:
             self.store,
         )
         await self.refresh_members()
-        for thread_id in self.instagram.group_thread_ids:
-            store = self.store_for_thread(thread_id)
-            disclosure_state = await store.get_state("bot_disclosure_sent")
-            if disclosure_state in {"true", "unknown"}:
-                continue
-            try:
-                await self.send_text(
-                    f"Hey squad, I'm @{self.instagram.username}, an AI bot. "
-                    "I can reply when mentioned and help with ML squad commands—try /help.",
-                    thread_id=thread_id,
-                )
-            except InstagramSendOutcomeUnknown:
-                await store.set_state("bot_disclosure_sent", "unknown")
-                logging.error(
-                    "Bot disclosure delivery is unknown for group %s; it will not be retried automatically.",
-                    thread_id,
-                )
-            else:
-                await store.set_state("bot_disclosure_sent", "true")
         logging.info(
             "Hangout bot connected to %s groups as @%s.",
             len(self.instagram.group_thread_ids),

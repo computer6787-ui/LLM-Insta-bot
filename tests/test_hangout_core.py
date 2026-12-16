@@ -1464,6 +1464,34 @@ class HangoutCoreTests(unittest.TestCase):
 
         asyncio.run(run())
 
+    def test_startup_does_not_send_a_greeting(self):
+        async def run():
+            with TemporaryDirectory() as temp_dir:
+                app = self.make_app(temp_dir)
+                app.brain = SimpleNamespace(initialize=AsyncMock())
+                app.instagram = SimpleNamespace(
+                    login=AsyncMock(),
+                    select_group=AsyncMock(),
+                    select_dm_thread=AsyncMock(),
+                    group_thread_ids=(101,),
+                    username="squad_bot",
+                    user_id="bot-1",
+                )
+                app.store = SimpleNamespace()
+                app.store_for_thread = Mock()
+                app.refresh_members = AsyncMock()
+                app.send_text = AsyncMock()
+                app._start_realtime = AsyncMock(
+                    side_effect=RuntimeError("stop after startup setup")
+                )
+
+                with self.assertRaisesRegex(RuntimeError, "stop after startup"):
+                    await app.run()
+
+                app.send_text.assert_not_awaited()
+
+        asyncio.run(run())
+
     def test_realtime_failure_stops_inbox_processing(self):
         async def run():
             with TemporaryDirectory() as temp_dir:
