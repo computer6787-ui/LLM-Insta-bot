@@ -21,7 +21,7 @@ from dotenv import load_dotenv
 from bot.mobile_hangout.config import HangoutSettings
 
 ROOT = Path(__file__).resolve().parent
-SESSION_SECONDS = 4 * 60 * 60
+SESSION_SECONDS = 30 * 24 * 60 * 60
 MAX_BODY_BYTES = 16 * 1024
 
 

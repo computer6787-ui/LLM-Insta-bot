@@ -77,6 +77,7 @@ class ControlPanelTests(unittest.IsolatedAsyncioTestCase):
             body={"username": "admin", "password": "password"},
         )
         self.assertEqual(status, 200)
+        self.assertEqual(login["expires_in"], 30 * 24 * 60 * 60)
         token = login["token"]
 
         status, started = await self.request(

@@ -200,8 +200,9 @@
       const loginView = byId("loginView");
       const dashboard = byId("dashboard");
       const loginNotice = byId("loginNotice");
+      const tokenStorageKey = "ml-instagram-hangout.dashboard-token";
       const apiBase = "";
-      let token = "";
+      let token = localStorage.getItem(tokenStorageKey) || "";
       let pollTimer = null;
 
       function notice(element, message, error = false) {
@@ -235,10 +236,16 @@
       }
 
       function logout() {
-        if (token) {
-          request("/api/logout", { method: "POST", body: "{}" }).catch(() => {});
-        }
+        const sessionToken = token;
         token = "";
+        localStorage.removeItem(tokenStorageKey);
+        if (sessionToken) {
+          request("/api/logout", {
+            method: "POST",
+            body: "{}",
+            headers: { Authorization: `Bearer ${sessionToken}` },
+          }).catch(() => {});
+        }
         clearInterval(pollTimer);
         dashboard.hidden = true;
         loginView.hidden = false;
@@ -305,6 +312,7 @@
             })
           });
           token = result.token;
+          localStorage.setItem(tokenStorageKey, token);
           byId("password").value = "";
           showDashboard();
         } catch (error) {
@@ -330,6 +338,7 @@
           } catch (error) { notice(loginNotice, error.message, true); }
         });
       }
+      if (token) showDashboard();
     })();
   </script>
 </body>

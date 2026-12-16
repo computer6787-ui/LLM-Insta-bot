@@ -133,6 +133,9 @@ Instagram may still require manual verification or reject an
 unofficial client session. The dashboard uses the same HTTPS origin as the API,
 so no tunnel or `CONTROL_PANEL_ORIGIN` setting is needed. Use the authenticated
 panel to start/stop/restart the bot, mute scheduled posts, and view logs.
+The dashboard remembers its login in this browser for up to 30 days. Use this
+only on a trusted device; a Render service restart clears active sessions and
+requires signing in again.
 Dashboard message sending was removed to eliminate the continuously polled
 cross-process database queue.
 
