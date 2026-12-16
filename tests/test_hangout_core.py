@@ -2741,14 +2741,25 @@ class HangoutCoreTests(unittest.TestCase):
     def test_youtube_download_format_is_capped_at_480p(self):
         class CaptureYoutubeDL:
             options = None
+            cookiefile_was_writable = False
+            cookiefile_contents = None
 
             def __init__(self, options):
                 CaptureYoutubeDL.options = options
+                cookiefile = options.get("cookiefile")
+                if cookiefile:
+                    CaptureYoutubeDL.cookiefile_contents = Path(cookiefile).read_text(
+                        encoding="utf-8"
+                    )
 
             def __enter__(self):
                 return self
 
             def __exit__(self, exc_type, exc_value, traceback):
+                cookiefile = CaptureYoutubeDL.options.get("cookiefile")
+                if cookiefile:
+                    Path(cookiefile).write_text("updated cookies", encoding="utf-8")
+                    CaptureYoutubeDL.cookiefile_was_writable = True
                 return False
 
             def extract_info(self, url, download):
@@ -2756,6 +2767,7 @@ class HangoutCoreTests(unittest.TestCase):
 
         with TemporaryDirectory() as temp_dir:
             cookie_file = Path(temp_dir) / "youtube_cookies.txt"
+            cookie_file.write_text("test cookies", encoding="utf-8")
             service = YouTubeService(
                 self.make_settings(
                     Path(temp_dir) / "session.json",
@@ -2769,10 +2781,13 @@ class HangoutCoreTests(unittest.TestCase):
                         Path(temp_dir),
                     )
                 )
+            self.assertEqual(cookie_file.read_text(encoding="utf-8"), "test cookies")
 
         self.assertIn("[height<=480]", CaptureYoutubeDL.options["format"])
         self.assertTrue(CaptureYoutubeDL.options["force_ipv4"])
-        self.assertEqual(CaptureYoutubeDL.options["cookiefile"], str(cookie_file))
+        self.assertNotEqual(CaptureYoutubeDL.options["cookiefile"], str(cookie_file))
+        self.assertEqual(CaptureYoutubeDL.cookiefile_contents, "test cookies")
+        self.assertTrue(CaptureYoutubeDL.cookiefile_was_writable)
         self.assertIn(
             "bestvideo[ext=mp4][vcodec^=avc1][height<=480]+bestaudio[ext=m4a]",
             CaptureYoutubeDL.options["format"],
@@ -2783,15 +2798,26 @@ class HangoutCoreTests(unittest.TestCase):
         class CaptureYoutubeDL:
             requested_url = None
             requested_download = None
+            cookiefile_was_writable = False
+            cookiefile_contents = None
 
             def __init__(self, options):
                 CaptureYoutubeDL.options = options
                 self.options = options
+                cookiefile = options.get("cookiefile")
+                if cookiefile:
+                    CaptureYoutubeDL.cookiefile_contents = Path(cookiefile).read_text(
+                        encoding="utf-8"
+                    )
 
             def __enter__(self):
                 return self
 
             def __exit__(self, exc_type, exc_value, traceback):
+                cookiefile = self.options.get("cookiefile")
+                if cookiefile:
+                    Path(cookiefile).write_text("updated cookies", encoding="utf-8")
+                    CaptureYoutubeDL.cookiefile_was_writable = True
                 return False
 
             def extract_info(self, url, download):
@@ -2813,6 +2839,7 @@ class HangoutCoreTests(unittest.TestCase):
         async def run():
             with TemporaryDirectory() as temp_dir:
                 cookie_file = Path(temp_dir) / "youtube_cookies.txt"
+                cookie_file.write_text("test cookies", encoding="utf-8")
                 service = YouTubeService(
                     self.make_settings(
                         Path(temp_dir) / "session.json",
@@ -2821,14 +2848,17 @@ class HangoutCoreTests(unittest.TestCase):
                 )
                 with patch("bot.mobile_hangout.media.YoutubeDL", CaptureYoutubeDL):
                     results = await service.search("study songs")
-                    return results, cookie_file
+                    return results, cookie_file, cookie_file.read_text(encoding="utf-8")
 
-        results, cookie_file = asyncio.run(run())
+        results, cookie_file, cookie_contents = asyncio.run(run())
 
         self.assertEqual(CaptureYoutubeDL.requested_url, "ytsearch4:study songs")
         self.assertFalse(CaptureYoutubeDL.requested_download)
         self.assertTrue(CaptureYoutubeDL.options["extract_flat"])
-        self.assertEqual(CaptureYoutubeDL.options["cookiefile"], str(cookie_file))
+        self.assertNotEqual(CaptureYoutubeDL.options["cookiefile"], str(cookie_file))
+        self.assertEqual(CaptureYoutubeDL.cookiefile_contents, "test cookies")
+        self.assertTrue(CaptureYoutubeDL.cookiefile_was_writable)
+        self.assertEqual(cookie_contents, "test cookies")
         self.assertEqual(len(results), 4)
         self.assertEqual(results[0]["title"], "Song 0 official video")
         self.assertTrue(

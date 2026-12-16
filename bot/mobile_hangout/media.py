@@ -1,5 +1,8 @@
 import asyncio
 import logging
+import shutil
+import tempfile
+from contextlib import ExitStack
 from dataclasses import dataclass
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
@@ -241,10 +244,18 @@ class YouTubeService:
             "socket_timeout": 15,
             "retries": 0,
         }
-        if self.cookie_file is not None:
-            options["cookiefile"] = str(self.cookie_file)
-        with YoutubeDL(options) as downloader:  # type: ignore[reportArgumentType]
-            metadata = downloader.extract_info(f"ytsearch4:{query}", download=False)
+        with ExitStack() as stack:
+            if self.cookie_file is not None:
+                cookie_dir = Path(
+                    stack.enter_context(
+                        tempfile.TemporaryDirectory(prefix="ml-youtube-search-")
+                    )
+                )
+                options["cookiefile"] = str(
+                    self._copy_cookie_file(self.cookie_file, cookie_dir)
+                )
+            with YoutubeDL(options) as downloader:  # type: ignore[reportArgumentType]
+                metadata = downloader.extract_info(f"ytsearch4:{query}", download=False)
         if not isinstance(metadata, dict) or not isinstance(metadata.get("entries"), list):
             return []
 
@@ -277,6 +288,12 @@ class YouTubeService:
         else:
             await app.send_text(text, thread_id=thread_id)
 
+    @staticmethod
+    def _copy_cookie_file(source: Path, directory: Path) -> Path:
+        destination = directory / "cookies.txt"
+        shutil.copyfile(source, destination)
+        return destination
+
     def _download_if_small(self, url: str, directory: Path) -> Path | None:
         options: YouTubeDownloadOptions = {
             "quiet": True,
@@ -293,7 +310,9 @@ class YouTubeService:
             "outtmpl": str(directory / "%(id)s.%(ext)s"),
         }
         if self.cookie_file is not None:
-            options["cookiefile"] = str(self.cookie_file)
+            options["cookiefile"] = str(
+                self._copy_cookie_file(self.cookie_file, directory)
+            )
         with YoutubeDL(options) as downloader:  # type: ignore[reportArgumentType]
             metadata = downloader.extract_info(url, download=False)
             if not isinstance(metadata, dict):
