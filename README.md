@@ -41,11 +41,11 @@ Create or edit `.env` and configure:
 | `YOUTUBE_COOKIE_FILE` | Optional | Path to a private yt-dlp Netscape-format cookie file. |
 
 To let yt-dlp make authenticated YouTube requests, export cookies for an account
-you control in Netscape format, save them in `youtube_cookies.txt` in the project
-root, and set `YOUTUBE_COOKIE_FILE=youtube_cookies.txt` in `.env`. Treat this
-file like a password: it is excluded from Git and Docker build context; do not
-share it or commit it. Cookies can expire, and YouTube may still reject requests
-from the server.
+you control in Netscape format, save `cookies.txt` (or `youtube_cookies.txt`) in
+the project root, and set `YOUTUBE_COOKIE_FILE=cookies.txt` (or the matching
+filename) in `.env`. Treat this file like a password: these filenames are
+excluded from Git and Docker build context; do not share or commit it. Cookies
+can expire, and YouTube may still reject requests from the server.
 
 After adding the bot's Instagram account to a group, the first startup
 selects the previously saved primary group if it is still visible; otherwise
